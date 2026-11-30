@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { cookieFixesFor, summarize, type RecapResult } from '../src/recap.js';
+import { describe, it, expect, vi } from 'vitest';
+import { cookieFixesFor, playoffPictureFor, summarize, type RecapResult } from '../src/recap.js';
+import type { LeagueFetcher, Standings } from '../src/espn.js';
+import type { LeagueConfig } from '../src/config.js';
 
 describe('summarize', () => {
   it('reports no failures and exit code 0 when everything sent or skipped', () => {
@@ -37,5 +39,96 @@ describe('cookieFixesFor', () => {
 
   it('gives no cookie fixes for a league without a secret entry', () => {
     expect(cookieFixesFor('public', httpError(401), secrets)).toBeUndefined();
+  });
+});
+
+describe('playoffPictureFor', () => {
+  const league: LeagueConfig = {
+    id: 'main',
+    displayName: 'Main League',
+    leagueId: 1,
+    seasonYear: 2026,
+    seasonWeek1Tuesday: '2026-09-15',
+    recipientEmails: ['owner@example.com'],
+    playoffs: { seeding: 'record', tiebreaker: 'pointsFor' },
+  };
+  const standings: Standings = {
+    teams: [
+      { teamId: 1, name: 'Alpha', wins: 8, losses: 4, ties: 0, pointsFor: 1400, seed: 1 },
+      { teamId: 2, name: 'Bravo', wins: 4, losses: 8, ties: 0, pointsFor: 1200, seed: 2 },
+    ],
+    remainingMatchups: [
+      { week: 13, homeTeamId: 1, awayTeamId: 2 },
+      { week: 14, homeTeamId: 1, awayTeamId: 2 },
+    ],
+  };
+  const fetcherWith = (playoffSettings: LeagueFetcher['playoffSettings']) => {
+    const standingsCalls: number[] = [];
+    const fetcher: LeagueFetcher = {
+      week: async () => ({ matchups: [] }),
+      earlierWeeks: async () => [],
+      playoffSettings,
+      standings: async (week) => {
+        standingsCalls.push(week);
+        return standings;
+      },
+    };
+    return { fetcher, standingsCalls };
+  };
+  const fourteenWeeksOnePlayoffSpot = async () => ({ regularSeasonLength: 14, playoffTeamCount: 1 });
+
+  it('skips weeks before the last three without fetching standings', async () => {
+    const { fetcher, standingsCalls } = fetcherWith(fourteenWeeksOnePlayoffSpot);
+    await expect(playoffPictureFor(fetcher, league, 11)).resolves.toBeUndefined();
+    expect(standingsCalls).toEqual([]);
+  });
+
+  it('builds the picture in a primer week', async () => {
+    const { fetcher, standingsCalls } = fetcherWith(fourteenWeeksOnePlayoffSpot);
+    const picture = await playoffPictureFor(fetcher, league, 12);
+    expect(standingsCalls).toEqual([12]);
+    expect(picture?.teams.map((team) => team.name)).toEqual(['Alpha', 'Bravo']);
+    expect(picture?.teams[0]!.playoffRace).toEqual({ kind: 'clinched' });
+  });
+
+  it('gives standings only without playoff rules', async () => {
+    const { fetcher } = fetcherWith(fourteenWeeksOnePlayoffSpot);
+    const picture = await playoffPictureFor(fetcher, { ...league, playoffs: undefined }, 12);
+    expect(picture?.seeding).toBe('unknown');
+    expect(picture?.teams[0]!.playoffRace).toBeUndefined();
+  });
+
+  it('skips the primer when ESPN sends no playoff settings', async () => {
+    const { fetcher, standingsCalls } = fetcherWith(async () => undefined);
+    await expect(playoffPictureFor(fetcher, league, 12)).resolves.toBeUndefined();
+    expect(standingsCalls).toEqual([]);
+  });
+
+  it('throws when the settings request failed in a week that could have a primer, so the recap sends without it and alerts', async () => {
+    const { fetcher } = fetcherWith(async () => {
+      throw new Error('ESPN down');
+    });
+    await expect(playoffPictureFor(fetcher, league, 12)).rejects.toThrow('ESPN down');
+  });
+
+  it('ignores a failed settings request earlier in the season, when no primer was due', async () => {
+    const { fetcher, standingsCalls } = fetcherWith(async () => {
+      throw new Error('ESPN down');
+    });
+    await expect(playoffPictureFor(fetcher, league, 5)).resolves.toBeUndefined();
+    expect(standingsCalls).toEqual([]);
+  });
+
+  it('only warns about missing settings in a week that could have a primer', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { fetcher } = fetcherWith(async () => undefined);
+      await playoffPictureFor(fetcher, league, 5);
+      expect(warn).not.toHaveBeenCalled();
+      await playoffPictureFor(fetcher, league, 12);
+      expect(warn).toHaveBeenCalledWith("[Main League] ESPN sent no playoff settings, so there's no playoff primer.");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -7,7 +7,8 @@
       "seasonYear": 2026,
       "seasonWeek1Tuesday": "2026-09-15",
       "recipientEmails": ["friend1@example.com", "friend2@example.com"],
-      "requiresAuth": true
+      "requiresAuth": true,
+      "playoffs": { "seeding": "record", "tiebreaker": "pointsFor" }
     }
   ]
 }

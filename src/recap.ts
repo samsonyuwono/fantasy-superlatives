@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { computeAwards } from './awards.js';
-import { EspnAccessError, httpStatus, leagueFetcher } from './espn.js';
+import { EspnAccessError, httpStatus, leagueFetcher, type LeagueFetcher } from './espn.js';
 import { buildLeaderboard, type SeasonLeaderboard } from './leaderboard.js';
 import { generateRoast, parsePipelineMode, type PipelineMode } from './roast.js';
 import { formatEmailBody, formatSubject } from './format.js';
-import { sendRecap, sendFailureAlert, sendLeaderboardSkippedAlert, type SecretFixes } from './emailer.js';
-import { completedWeek, isInSeason } from './week.js';
+import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from './emailer.js';
+import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, PRIMER_WEEKS, type PlayoffPicture } from './playoffs.js';
+import { completedWeek, isInSeason, LAST_WEEK } from './week.js';
 import { required, githubRunUrl, setGithubOutput } from './env.js';
 import {
   accountsToUpdate,
@@ -36,11 +37,40 @@ interface SharedConfig {
   ownerAlertEmail: string;
 }
 
+export interface SkippedSection {
+  section: string;
+  error: Error;
+}
+
 export interface RecapResult {
   leagueId: string;
   status: 'sent' | 'skipped' | 'failed';
   error?: Error;
-  leaderboardError?: Error;
+  skippedSections?: SkippedSection[];
+}
+
+const asError = (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught)));
+
+/**
+ * The playoff primer for `week`, or undefined when it isn't one of the league's last regular-season
+ * weeks or ESPN sent no playoff settings. Throws when ESPN's data can't be trusted for the primer.
+ * Without ESPN's settings there's no way to tell whether `week` is a primer week, so a missing or
+ * failed settings request only counts in the last `PRIMER_WEEKS` weeks that are ever sent.
+ */
+export async function playoffPictureFor(espnFetcher: LeagueFetcher, league: LeagueConfig, week: number): Promise<PlayoffPicture | undefined> {
+  const couldBePrimerWeek = week > LAST_WEEK - PRIMER_WEEKS;
+  const espnSettings = await espnFetcher.playoffSettings().catch((error: unknown) => {
+    if (couldBePrimerWeek) throw error;
+    return undefined;
+  });
+  if (!espnSettings) {
+    if (couldBePrimerWeek) console.warn(`[${league.displayName}] ESPN sent no playoff settings, so there's no playoff primer.`);
+    return undefined;
+  }
+  const format = playoffFormatFor(espnSettings, league.playoffs);
+  if (!isPrimerWeek(week, format)) return undefined;
+  if (!league.playoffs) console.warn(`[${league.displayName}] No "playoffs" rules in leagues.json, so the primer shows standings only.`);
+  return buildPlayoffPicture(await espnFetcher.standings(week, format.regularSeasonLength), format, week);
 }
 
 function parseCommandLineOptions(commandLineArguments: string[]): CommandLineOptions {
@@ -102,17 +132,27 @@ async function runLeagueRecap(
 
     const awards = computeAwards(matchups, week);
 
+    const skippedSections: SkippedSection[] = [];
     let leaderboard: SeasonLeaderboard | undefined;
-    let leaderboardError: Error | undefined;
     if (week > 1 && isInSeason(week)) {
       try {
         const earlierWeekNumbers = Array.from({ length: week - 1 }, (_, i) => i + 1);
         const earlierWeeks = await espnFetcher.earlierWeeks(earlierWeekNumbers);
         leaderboard = buildLeaderboard([...earlierWeeks, { week, matchups }]);
-      } catch (error) {
-        leaderboardError = error instanceof Error ? error : new Error(String(error));
-        console.warn(`[${league.displayName}] Sending without the season leaderboard:`, leaderboardError.message);
+      } catch (caught) {
+        const error = asError(caught);
+        skippedSections.push({ section: 'season leaderboard', error });
+        console.warn(`[${league.displayName}] Sending without the season leaderboard:`, error.message);
       }
+    }
+
+    let playoffPicture: PlayoffPicture | undefined;
+    try {
+      playoffPicture = await playoffPictureFor(espnFetcher, league, week);
+    } catch (caught) {
+      const error = asError(caught);
+      skippedSections.push({ section: 'playoff primer', error });
+      console.warn(`[${league.displayName}] Sending without the playoff primer:`, error.message);
     }
 
     const roast = await generateRoast(
@@ -123,11 +163,11 @@ async function runLeagueRecap(
         pipeline: sharedConfig.roastPipeline,
         league: league.displayName,
       },
-      leaderboard,
+      { leaderboard, playoffPicture },
     );
 
     const subject = formatSubject(week, league.displayName);
-    const body = formatEmailBody(awards, roast, leaderboard);
+    const body = formatEmailBody(awards, roast, leaderboard, playoffPicture);
 
     if (options.dryRun) {
       console.info(`\n--- DRY RUN: ${league.displayName} (not sending) ---`);
@@ -144,9 +184,9 @@ async function runLeagueRecap(
       text: body,
     });
     console.info(`[${league.displayName}] Sent the Week ${week} recap to ${league.recipientEmails.join(', ')}.`);
-    return { leagueId: league.id, status: 'sent', leaderboardError };
+    return { leagueId: league.id, status: 'sent', skippedSections };
   } catch (caught) {
-    const error = caught instanceof Error ? caught : new Error(String(caught));
+    const error = asError(caught);
     console.error(`[${league.displayName}] Recap failed:`, error.message);
     return { leagueId: league.id, status: 'failed', error };
   }
@@ -208,16 +248,14 @@ async function main(): Promise<void> {
           send: () => sendFailureAlert({ ...sharedAlertOptions, league, error: result.error!, fixes }),
         };
       }),
-      ...results
-        .filter((result) => result.leaderboardError)
-        .map((result) => {
-          const league = leagueById.get(result.leagueId)!;
-          return {
-            league,
-            failure: false,
-            send: () => sendLeaderboardSkippedAlert({ ...sharedAlertOptions, league, error: result.leaderboardError! }),
-          };
-        }),
+      ...results.flatMap((result) => {
+        const league = leagueById.get(result.leagueId)!;
+        return (result.skippedSections ?? []).map(({ section, error }) => ({
+          league,
+          failure: false,
+          send: () => sendSectionSkippedAlert({ ...sharedAlertOptions, league, section, error }),
+        }));
+      }),
     ];
 
     const settledAlerts = await Promise.allSettled(alertJobs.map((job) => job.send()));

@@ -13,6 +13,12 @@ import {
 import { callClaude, claudeAgents, ROAST_PROMPT, type Agents, type Revision } from './agents.js';
 import { verifyDraft } from './factcheck.js';
 import { describeWeeks, MIN_WINS_TO_LEAD, SEASON_AWARD_KEYS, type SeasonLeaderboard } from './leaderboard.js';
+import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from './playoffs.js';
+
+export interface SeasonContext {
+  leaderboard?: SeasonLeaderboard;
+  playoffPicture?: PlayoffPicture;
+}
 
 export interface RoastOptions {
   apiKey: string;
@@ -59,7 +65,7 @@ function resultLine(result: MatchupResult): string {
 const awardFact = (key: AwardKey, detail: string) => `- ${AWARDS[key].name} (${AWARDS[key].description}): ${detail}`;
 
 /** A compact, unambiguous fact sheet for the model — no room to hallucinate the numbers. */
-export function factSheet(awards: WeekAwards, leaderboard?: SeasonLeaderboard): string {
+export function factSheet(awards: WeekAwards, leaderboard?: SeasonLeaderboard, playoffPicture?: PlayoffPicture): string {
   const lines = [
     `Week ${awards.week} fantasy football results. The award names are fixed — use them verbatim.`,
     '',
@@ -90,7 +96,20 @@ export function factSheet(awards: WeekAwards, leaderboard?: SeasonLeaderboard): 
   if (bonusFacts.length > 0) lines.push('', 'Bonus awards this week (optional to mention):', ...bonusFacts);
   if (awards.results.length > 0) lines.push('', 'Matchup results:', ...awards.results.map(resultLine));
   if (leaderboard) lines.push('', ...seasonFacts(awards, leaderboard));
+  if (playoffPicture) lines.push('', ...playoffFacts(playoffPicture));
   return lines.join('\n');
+}
+
+function playoffFacts(picture: PlayoffPicture): string[] {
+  const heading = picture.weeksLeft > 0 ? 'Playoff race' : 'Final playoff seeds';
+  const lines = [`${heading} (${describeRace(picture)}). These statuses are exact; don't invent scenarios of your own:`];
+  for (const team of picture.teams) {
+    const status = describePlayoffStatus(team, picture);
+    lines.push(`- Seed ${team.seed}: ${team.name}, ${recordText(team)}, ${formatPoints(team.pointsFor)} points for${status ? `: ${status}` : ''}`);
+  }
+  const cutLine = describePointsCutLine(picture);
+  if (cutLine) lines.push(`- ${cutLine}`);
+  return lines;
 }
 
 function bonusAwardFacts({ heartbreaker, mercyRule, oneManArmy }: WeekAwards): string[] {
@@ -239,10 +258,10 @@ function claudeDependencies(options: RoastOptions): RoastDependencies {
 export async function generateRoast(
   awards: WeekAwards,
   options: RoastOptions,
-  leaderboard?: SeasonLeaderboard,
+  { leaderboard, playoffPicture }: SeasonContext = {},
   dependencies: RoastDependencies = claudeDependencies(options),
 ): Promise<string> {
-  const sheet = factSheet(awards, leaderboard);
+  const sheet = factSheet(awards, leaderboard, playoffPicture);
   const mode = options.pipeline ?? 'shadow';
   const log = (message: string) => dependencies.log(options.league ? `[${options.league}] ${message}` : message);
 

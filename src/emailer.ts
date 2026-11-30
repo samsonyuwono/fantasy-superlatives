@@ -271,18 +271,22 @@ export async function sendEspnCheckAlert(options: {
   }
 }
 
-/** Tell the owner a league's recap went out without its season leaderboard. Throws if Resend reports an error. */
-export async function sendLeaderboardSkippedAlert(options: {
+/**
+ * Tell the owner a league's recap went out without one of its sections, e.g. "season leaderboard"
+ * or "playoff primer". Throws if Resend reports an error.
+ */
+export async function sendSectionSkippedAlert(options: {
   apiKey: string;
   from: string;
   ownerEmail: string;
   league: AlertLeague;
+  section: string;
   error: Error;
   runUrl?: string;
 }): Promise<void> {
   const resend = new Resend(options.apiKey);
   const lines = [
-    `The fantasy recap for ${options.league.displayName} (id "${options.league.id}") was sent, but without the season leaderboard.`,
+    `The fantasy recap for ${options.league.displayName} (id "${options.league.id}") was sent, but without the ${options.section}.`,
     '',
     `Error: ${options.error.message}`,
   ];
@@ -291,10 +295,10 @@ export async function sendLeaderboardSkippedAlert(options: {
   const { error } = await resend.emails.send({
     from: options.from,
     to: options.ownerEmail,
-    subject: `⚠️ Fantasy recap sent without leaderboard (${options.league.displayName})`,
+    subject: `⚠️ Fantasy recap sent without ${options.section} (${options.league.displayName})`,
     text: lines.join('\n'),
   });
   if (error) {
-    throw new Error(`Resend failed to send leaderboard alert: ${error.name} — ${error.message}`);
+    throw new Error(`Resend failed to send the ${options.section} alert: ${error.name} — ${error.message}`);
   }
 }

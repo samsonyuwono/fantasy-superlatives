@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError } from '../src/espn.js';
+import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../src/espn.js';
 
 const calls = vi.hoisted(() => ({
   boxscores: [] as number[],
@@ -22,11 +22,14 @@ vi.mock('espn-fantasy-football-api/node', () => ({
           throw new TypeError("Cannot read properties of undefined (reading 'currentMatchupPeriod')");
         }
         if (calls.leagueInfo === 'empty') return {};
-        return { rosterSettings: { lineupPositionCount: { QB: 1 } } };
+        return { rosterSettings: { lineupPositionCount: { QB: 1 } }, scheduleSettings: { numberOfRegularSeasonMatchups: 14, numberOfPlayoffTeams: 6 } };
       }
       async getTeamsAtWeek({ scoringPeriodId }: { scoringPeriodId: number }) {
         calls.teams.push(scoringPeriodId);
-        return [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Bravo' }];
+        return [
+          { id: 1, name: 'Alpha', wins: 7, losses: 4, ties: 1, regularSeasonPointsFor: 1300.5, playoffSeed: 2 },
+          { id: 2, name: 'Bravo' },
+        ];
       }
       async getBoxscoreForWeek({ scoringPeriodId }: { scoringPeriodId: number }) {
         calls.boxscores.push(scoringPeriodId);
@@ -144,6 +147,58 @@ describe('leagueFetcher', () => {
     expect(earlier.map((earlierWeek) => earlierWeek.week)).toEqual([1, 2, 3]);
     expect(earlier[0]!.matchups[0]!.home.name).toBe('Team 1');
     expect(earlier[0]!.matchups[0]!.home.lineupSlots).toEqual(['QB']);
+  });
+});
+
+describe('leagueFetcher playoffs', () => {
+  it('reads the playoff format from the shared league settings request', async () => {
+    calls.leagueInfo = 'ok';
+    await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffSettings()).resolves.toEqual({ regularSeasonLength: 14, playoffTeamCount: 6 });
+  });
+
+  it('rejects the playoff format when the settings request failed', async () => {
+    calls.leagueInfo = 503;
+    try {
+      await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffSettings()).rejects.toThrow('503');
+    } finally {
+      calls.leagueInfo = 'ok';
+    }
+  });
+
+  it('returns records and seeds after this week, and the matchups still to play', async () => {
+    calls.boxscores.length = 0;
+    calls.teams.length = 0;
+    const standings = await leagueFetcher({ leagueId: 1, seasonYear: 2026 }).standings(12, 14);
+
+    expect(calls.teams).toEqual([12]);
+    expect(calls.boxscores.sort()).toEqual([13, 14]);
+    expect(standings.teams).toEqual([
+      { teamId: 1, name: 'Alpha', wins: 7, losses: 4, ties: 1, pointsFor: 1300.5, seed: 2 },
+      { teamId: 2, name: 'Bravo', wins: 0, losses: 0, ties: 0, pointsFor: 0, seed: undefined },
+    ]);
+    expect(standings.remainingMatchups).toEqual([
+      { week: 13, homeTeamId: 1, awayTeamId: 2 },
+      { week: 14, homeTeamId: 1, awayTeamId: 2 },
+    ]);
+  });
+
+  it('fetches no schedule in the final week', async () => {
+    calls.boxscores.length = 0;
+    const standings = await leagueFetcher({ leagueId: 1, seasonYear: 2026 }).standings(14, 14);
+    expect(calls.boxscores).toEqual([]);
+    expect(standings.remainingMatchups).toEqual([]);
+  });
+});
+
+describe('espnPlayoffSettings', () => {
+  it('reads the regular-season length and playoff team count', () => {
+    expect(espnPlayoffSettings({ numberOfRegularSeasonMatchups: 15, numberOfPlayoffTeams: 4 })).toEqual({ regularSeasonLength: 15, playoffTeamCount: 4 });
+  });
+
+  it('is undefined when either setting is missing', () => {
+    expect(espnPlayoffSettings(undefined)).toBeUndefined();
+    expect(espnPlayoffSettings({ numberOfRegularSeasonMatchups: 14 })).toBeUndefined();
+    expect(espnPlayoffSettings({ numberOfPlayoffTeams: 6 })).toBeUndefined();
   });
 });
 

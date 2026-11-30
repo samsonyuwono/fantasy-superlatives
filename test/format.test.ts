@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { formatEmailBody, formatLeaderboard, formatSubject } from '../src/format.js';
+import { formatEmailBody, formatLeaderboard, formatPlayoffPrimer, formatSubject } from '../src/format.js';
+import { fourTeamRace } from './playoff-picture.fixture.js';
 import type { WeekAwards } from '../src/awards.js';
 import type { SeasonLeaderboard } from '../src/leaderboard.js';
 
@@ -129,5 +130,43 @@ describe('formatEmailBody', () => {
   it('shows a Heartbreaker or Mercy Rule season leader', () => {
     const lines = formatLeaderboard({ ...leaderboard, leaders: { ...leaderboard.leaders, mercyRule: { teams: ['Charlie'], count: 2 } } });
     expect(lines.at(-1)).toBe('🏳️ Mercy Rule — Charlie ×2');
+  });
+});
+
+describe('formatPlayoffPrimer', () => {
+  it('lists every team in seed order with a line under the last playoff spot', () => {
+    expect(formatPlayoffPrimer(fourTeamRace)).toEqual([
+      '━━━━━━━━━━━━━━━━━━━━━━',
+      '🏟️ PLAYOFF PRIMER (1 week left · top 2 make it)',
+      '━━━━━━━━━━━━━━━━━━━━━━',
+      '1. Alpha 3-0, 600.0 PF: clinches a playoff spot by winning out',
+      '2. Bravo 2-1, 500.0 PF: in if they win out with Charlie losing to Delta (Week 4); points for vs Charlie: −20.4',
+      '── playoff line ──',
+      '3. Charlie 2-1, 520.4 PF: in if they win out with Bravo losing to Alpha (Week 4); points for vs Bravo: +20.4',
+      '4. Delta 0-3, 250.0 PF: eliminated',
+    ]);
+  });
+
+  it('calls the final week the final seeds', () => {
+    const finalSeeds = { ...fourTeamRace, weeksLeft: 0 };
+    expect(formatPlayoffPrimer(finalSeeds)[1]).toBe('🏟️ FINAL PLAYOFF SEEDS (top 2 make it)');
+    expect(formatPlayoffPrimer(finalSeeds)[3]).toBe('1. Alpha 3-0, 600.0 PF: in the playoffs');
+  });
+
+  it('shows standings only when there is nothing certain to say', () => {
+    const standingsOnly = { ...fourTeamRace, seeding: 'unknown' as const, teams: fourTeamRace.teams.map(({ playoffRace, byeRace, pointsForEdge, ...rest }) => rest) };
+    expect(formatPlayoffPrimer(standingsOnly)[3]).toBe('1. Alpha 3-0, 600.0 PF');
+  });
+});
+
+describe('formatEmailBody playoff primer', () => {
+  it('puts the primer between the awards and the leaderboard', () => {
+    const body = formatEmailBody(awards, 'roast', leaderboard, fourTeamRace);
+    expect(body.indexOf('WEEK 5 AWARDS')).toBeLessThan(body.indexOf('PLAYOFF PRIMER'));
+    expect(body.indexOf('PLAYOFF PRIMER')).toBeLessThan(body.indexOf('SEASON LEADERBOARD'));
+  });
+
+  it('leaves the primer out when there is none', () => {
+    expect(formatEmailBody(awards, 'roast', leaderboard)).not.toContain('PLAYOFF');
   });
 });
