@@ -45,6 +45,7 @@ export interface PlayoffPicture {
   byeCount: number;
   seeding: PlayoffRules['seeding'] | 'unknown';
   tiebreaker?: PlayoffRules['tiebreaker'];
+  seedOrderIsCertain: boolean;
   teams: PrimerTeam[];
 }
 
@@ -76,9 +77,20 @@ function hasUsableSeeds(teams: StandingsTeam[]): boolean {
   return teams.every((team) => typeof team.seed === 'number' && team.seed >= 1 && team.seed <= teams.length) && seeds.size === teams.length;
 }
 
-function inSeedOrder(teams: StandingsTeam[]): StandingsTeam[] {
-  if (hasUsableSeeds(teams)) return [...teams].sort((first, second) => first.seed! - second.seed!);
-  return [...teams].sort((first, second) => halfWins(second) - halfWins(first) || second.pointsFor - first.pointsFor);
+function inFallbackSeedOrder(teams: StandingsTeam[], rules: PlayoffRules | undefined): StandingsTeam[] {
+  const byPointsFor = (first: StandingsTeam, second: StandingsTeam) => second.pointsFor - first.pointsFor;
+  if (rules?.seeding === 'points') return [...teams].sort(byPointsFor);
+  return [...teams].sort((first, second) => halfWins(second) - halfWins(first) || byPointsFor(first, second));
+}
+
+function fallbackOrderIsCertain(teamsInSeedOrder: StandingsTeam[], rules: PlayoffRules | undefined, lines: number[]): boolean {
+  if (!rules) return false;
+  if (rules.seeding === 'points' || rules.tiebreaker === 'pointsFor') return true;
+  return lines.every((line) => {
+    const lastAbove = teamsInSeedOrder[line - 1];
+    const firstBelow = teamsInSeedOrder[line];
+    return !lastAbove || !firstBelow || halfWins(lastAbove) !== halfWins(firstBelow);
+  });
 }
 
 interface RemainingGame {
@@ -226,8 +238,10 @@ function pointsForEdge(team: StandingsTeam, seed: number, teamsInSeedOrder: Stan
 }
 
 /**
- * The playoff race after `week`: every team in seed order (ESPN's seeds, or record then points
- * for when ESPN sends none), with its playoff and bye status when the league seeds by record.
+ * The playoff race after `week`: every team in seed order, with its playoff and bye status when the
+ * league seeds by record. The order is ESPN's seeds; when ESPN sends none, it follows the league's
+ * rules (points for, or record then points for), and `seedOrderIsCertain` is false if a tie at the
+ * playoff or bye line needs a tiebreaker that can't be applied here.
  * Statuses come from trying every win/loss result of the remaining games: a team is safe when
  * fewer rivals than there are spots finish level with or ahead of it, and out when
  * enough finish ahead. Finishing level at the line is left to the tiebreaker, so it never counts
@@ -236,8 +250,12 @@ function pointsForEdge(team: StandingsTeam, seed: number, teamsInSeedOrder: Stan
  */
 export function buildPlayoffPicture(standings: Standings, format: PlayoffFormat, week: number): PlayoffPicture {
   const weeksLeft = Math.max(0, format.regularSeasonLength - week);
-  const teamsInSeedOrder = inSeedOrder(standings.teams);
+  const espnSeedsAreUsable = hasUsableSeeds(standings.teams);
+  const teamsInSeedOrder = espnSeedsAreUsable
+    ? [...standings.teams].sort((first, second) => first.seed! - second.seed!)
+    : inFallbackSeedOrder(standings.teams, format.rules);
   const spots = Math.min(format.playoffTeamCount, teamsInSeedOrder.length);
+  const seedOrderIsCertain = espnSeedsAreUsable || fallbackOrderIsCertain(teamsInSeedOrder, format.rules, [spots, format.byeCount]);
   const seeding = format.rules?.seeding ?? 'unknown';
   const tiebreaker = format.rules?.tiebreaker;
   checkStandingsAreCurrent(teamsInSeedOrder, week);
@@ -254,7 +272,7 @@ export function buildPlayoffPicture(standings: Standings, format: PlayoffFormat,
     });
   }
 
-  return { weeksLeft, playoffTeamCount: spots, byeCount: format.byeCount, seeding, tiebreaker, teams };
+  return { weeksLeft, playoffTeamCount: spots, byeCount: format.byeCount, seeding, tiebreaker, seedOrderIsCertain, teams };
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -312,10 +330,11 @@ function aliveText(status: Extract<RaceStatus, { kind: 'alive' }>, picture: Play
 /**
  * One fixed sentence on where a team stands, shared by the email and the roast's fact sheet so
  * they always agree. Undefined when there's nothing it can say for sure (an unknown seeding rule,
- * or a points-seeded league before the final week).
+ * a points-seeded league before the final week, or final seeds that hinge on an unknown tiebreaker).
  */
 export function describePlayoffStatus(team: PrimerTeam, picture: PlayoffPicture): string | undefined {
   if (picture.weeksLeft === 0) {
+    if (!picture.seedOrderIsCertain) return undefined;
     if (team.seed <= picture.byeCount) return 'first-round bye';
     return team.seed <= picture.playoffTeamCount ? 'in the playoffs' : 'out';
   }

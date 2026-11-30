@@ -8,8 +8,8 @@ import { buildLeaderboard, type SeasonLeaderboard } from './leaderboard.js';
 import { generateRoast, parsePipelineMode, type PipelineMode } from './roast.js';
 import { formatEmailBody, formatSubject } from './format.js';
 import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from './emailer.js';
-import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, type PlayoffPicture } from './playoffs.js';
-import { completedWeek, isInSeason } from './week.js';
+import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, PRIMER_WEEKS, type PlayoffPicture } from './playoffs.js';
+import { completedWeek, isInSeason, LAST_WEEK } from './week.js';
 import { required, githubRunUrl, setGithubOutput } from './env.js';
 import {
   accountsToUpdate,
@@ -54,11 +54,17 @@ const asError = (caught: unknown) => (caught instanceof Error ? caught : new Err
 /**
  * The playoff primer for `week`, or undefined when it isn't one of the league's last regular-season
  * weeks or ESPN sent no playoff settings. Throws when ESPN's data can't be trusted for the primer.
+ * Without ESPN's settings there's no way to tell whether `week` is a primer week, so a missing or
+ * failed settings request only counts in the last `PRIMER_WEEKS` weeks that are ever sent.
  */
 export async function playoffPictureFor(espnFetcher: LeagueFetcher, league: LeagueConfig, week: number): Promise<PlayoffPicture | undefined> {
-  const espnSettings = await espnFetcher.playoffSettings();
+  const couldBePrimerWeek = week > LAST_WEEK - PRIMER_WEEKS;
+  const espnSettings = await espnFetcher.playoffSettings().catch((error: unknown) => {
+    if (couldBePrimerWeek) throw error;
+    return undefined;
+  });
   if (!espnSettings) {
-    console.warn(`[${league.displayName}] ESPN sent no playoff settings, so there's no playoff primer.`);
+    if (couldBePrimerWeek) console.warn(`[${league.displayName}] ESPN sent no playoff settings, so there's no playoff primer.`);
     return undefined;
   }
   const format = playoffFormatFor(espnSettings, league.playoffs);

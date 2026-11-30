@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { cookieFixesFor, playoffPictureFor, summarize, type RecapResult } from '../src/recap.js';
 import type { LeagueFetcher, Standings } from '../src/espn.js';
 import type { LeagueConfig } from '../src/config.js';
@@ -104,10 +104,31 @@ describe('playoffPictureFor', () => {
     expect(standingsCalls).toEqual([]);
   });
 
-  it('throws when the settings request failed, so the recap sends without the primer and alerts', async () => {
+  it('throws when the settings request failed in a week that could have a primer, so the recap sends without it and alerts', async () => {
     const { fetcher } = fetcherWith(async () => {
       throw new Error('ESPN down');
     });
     await expect(playoffPictureFor(fetcher, league, 12)).rejects.toThrow('ESPN down');
+  });
+
+  it('ignores a failed settings request earlier in the season, when no primer was due', async () => {
+    const { fetcher, standingsCalls } = fetcherWith(async () => {
+      throw new Error('ESPN down');
+    });
+    await expect(playoffPictureFor(fetcher, league, 5)).resolves.toBeUndefined();
+    expect(standingsCalls).toEqual([]);
+  });
+
+  it('only warns about missing settings in a week that could have a primer', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { fetcher } = fetcherWith(async () => undefined);
+      await playoffPictureFor(fetcher, league, 5);
+      expect(warn).not.toHaveBeenCalled();
+      await playoffPictureFor(fetcher, league, 12);
+      expect(warn).toHaveBeenCalledWith("[Main League] ESPN sent no playoff settings, so there's no playoff primer.");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

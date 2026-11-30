@@ -259,7 +259,7 @@ describe('buildPlayoffPicture: ESPN’s largest league', () => {
 });
 
 describe('describePlayoffStatus wording', () => {
-  const picture: PlayoffPicture = { weeksLeft: 2, playoffTeamCount: 6, byeCount: 2, seeding: 'record', tiebreaker: 'pointsFor', teams: [] };
+  const picture: PlayoffPicture = { weeksLeft: 2, playoffTeamCount: 6, byeCount: 2, seeding: 'record', tiebreaker: 'pointsFor', seedOrderIsCertain: true, teams: [] };
   const bubbleTeam = (playoff: RaceStatus, bye?: RaceStatus): PrimerTeam => ({ ...team(7, 'Isha boii', 6, 6, 1300), seed: 7, playoffRace: playoff, byeRace: bye });
   const result = (winner: string, loser: string, week: number) => ({ winner, loser, week });
 
@@ -328,5 +328,48 @@ describe('buildPlayoffPicture: bye race', () => {
     const charlie = picture.teams.find((entry) => entry.name === 'Charlie')!;
     expect(charlie.byeRace).toEqual({ kind: 'alive', canGetInWithoutTiebreaker: false });
     expect(describePlayoffStatus(charlie, picture)).not.toContain('bye');
+  });
+});
+
+describe('buildPlayoffPicture: no seeds from ESPN', () => {
+  const finalWeek = (teams: StandingsTeam[], rules?: PlayoffRules) => buildPlayoffPicture({ teams, remainingMatchups: [] }, format(14, 2, rules), 14);
+
+  it('ranks a points-seeded league by points for, not record', () => {
+    const teams = [team(1, 'Alpha', 9, 5, 1300), team(2, 'Bravo', 8, 6, 1500), team(3, 'Charlie', 7, 7, 1400), team(4, 'Delta', 6, 8, 1100)];
+    const picture = finalWeek(teams, { seeding: 'points' });
+    expect(picture.teams.map((entry) => entry.name)).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
+    expect(statusesOf(picture)).toMatchObject({ Bravo: 'in the playoffs', Charlie: 'in the playoffs', Alpha: 'out' });
+  });
+
+  it('breaks record ties on points for when that is the league’s tiebreaker', () => {
+    const teams = [team(1, 'Alpha', 9, 5, 1300), team(2, 'Bravo', 8, 6, 1200), team(3, 'Charlie', 8, 6, 1250), team(4, 'Delta', 6, 8, 1100)];
+    const picture = finalWeek(teams, RECORD_WITH_POINTS_FOR);
+    expect(statusesOf(picture)).toMatchObject({ Charlie: 'in the playoffs', Bravo: 'out' });
+  });
+
+  it('gives no final labels when a head-to-head tiebreak decides the last spot', () => {
+    const teams = [team(1, 'Alpha', 9, 5, 1300), team(2, 'Bravo', 8, 6, 1200), team(3, 'Charlie', 8, 6, 1250), team(4, 'Delta', 6, 8, 1100)];
+    const picture = finalWeek(teams, { seeding: 'record', tiebreaker: 'headToHead' });
+    expect(picture.seedOrderIsCertain).toBe(false);
+    expect(Object.values(statusesOf(picture)).every((status) => status === undefined)).toBe(true);
+  });
+
+  it('keeps final labels under a head-to-head tiebreaker when no tie sits on a line', () => {
+    const teams = [team(1, 'Alpha', 10, 4, 1300), team(2, 'Bravo', 9, 5, 1200), team(3, 'Charlie', 7, 7, 1250), team(4, 'Delta', 7, 7, 1100)];
+    const picture = finalWeek(teams, { seeding: 'record', tiebreaker: 'headToHead' });
+    expect(picture.seedOrderIsCertain).toBe(true);
+    expect(statusesOf(picture)).toMatchObject({ Bravo: 'in the playoffs', Charlie: 'out' });
+  });
+
+  it('gives no final labels without playoff rules', () => {
+    const teams = [team(1, 'Alpha', 10, 4, 1300), team(2, 'Bravo', 9, 5, 1200), team(3, 'Charlie', 7, 7, 1250)];
+    expect(Object.values(statusesOf(finalWeek(teams))).every((status) => status === undefined)).toBe(true);
+  });
+
+  it('trusts ESPN’s seeds for the final labels whatever the rules', () => {
+    const teams = [team(1, 'Alpha', 9, 5, 1300, 2), team(2, 'Bravo', 9, 5, 1200, 1), team(3, 'Charlie', 9, 5, 1250, 3), team(4, 'Delta', 9, 5, 1400, 4)];
+    const picture = buildPlayoffPicture({ teams, remainingMatchups: [] }, format(14, 3), 14);
+    expect(picture.seedOrderIsCertain).toBe(true);
+    expect(statusesOf(picture)).toEqual({ Bravo: 'first-round bye', Alpha: 'in the playoffs', Charlie: 'in the playoffs', Delta: 'out' });
   });
 });
