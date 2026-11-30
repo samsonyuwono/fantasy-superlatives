@@ -8,6 +8,15 @@ export interface LeagueConfig {
   seasonWeek1Tuesday: string;
   recipientEmails: string[];
   requiresAuth?: boolean;
+  playoffs?: PlayoffRules;
+}
+
+export const PLAYOFF_SEEDINGS = ['record', 'points'] as const;
+export const PLAYOFF_TIEBREAKERS = ['pointsFor', 'headToHead'] as const;
+
+export interface PlayoffRules {
+  seeding: (typeof PLAYOFF_SEEDINGS)[number];
+  tiebreaker?: (typeof PLAYOFF_TIEBREAKERS)[number];
 }
 
 export interface LeagueSecrets {
@@ -17,6 +26,23 @@ export interface LeagueSecrets {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
+}
+
+function isOneOf<T extends string>(options: readonly T[], value: unknown): value is T {
+  return options.some((option) => option === value);
+}
+
+function parsePlayoffRules(raw: unknown, id: string): PlayoffRules | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'object' || raw === null) throw new Error(`League "${id}": "playoffs" must be an object if present`);
+  const rules = raw as Record<string, unknown>;
+  if (!isOneOf(PLAYOFF_SEEDINGS, rules.seeding)) {
+    throw new Error(`League "${id}": "playoffs.seeding" must be one of ${PLAYOFF_SEEDINGS.join(', ')}`);
+  }
+  if (rules.tiebreaker !== undefined && !isOneOf(PLAYOFF_TIEBREAKERS, rules.tiebreaker)) {
+    throw new Error(`League "${id}": "playoffs.tiebreaker" must be one of ${PLAYOFF_TIEBREAKERS.join(', ')} if present`);
+  }
+  return { seeding: rules.seeding, tiebreaker: rules.tiebreaker };
 }
 
 function parseLeagueConfig(raw: unknown, index: number): LeagueConfig {
@@ -54,6 +80,7 @@ function parseLeagueConfig(raw: unknown, index: number): LeagueConfig {
     seasonWeek1Tuesday: league.seasonWeek1Tuesday,
     recipientEmails: league.recipientEmails as string[],
     requiresAuth: league.requiresAuth as boolean | undefined,
+    playoffs: parsePlayoffRules(league.playoffs, id),
   };
 }
 

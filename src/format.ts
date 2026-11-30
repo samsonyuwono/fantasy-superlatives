@@ -1,5 +1,6 @@
 import { AWARDS, NOBODY_BLUNDERED_REASON, slotLabel, wholePercent, type AwardKey, type WeekAwards } from './awards.js';
 import { describeWeeks, SEASON_AWARD_KEYS, type SeasonLeaderboard } from './leaderboard.js';
+import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from './playoffs.js';
 
 const oneDecimal = (points: number) => points.toFixed(1);
 
@@ -23,6 +24,23 @@ export function formatLeaderboard(leaderboard: SeasonLeaderboard): string[] {
   return lines;
 }
 
+/**
+ * The playoff primer: every team in seed order with its record, points for and status, and a line
+ * under the last playoff spot. In the final week it's the final seeds.
+ */
+export function formatPlayoffPrimer(picture: PlayoffPicture): string[] {
+  const title = picture.weeksLeft > 0 ? 'PLAYOFF PRIMER' : 'FINAL PLAYOFF SEEDS';
+  const lines = [DIVIDER, `🏟️ ${title} (${describeRace(picture)})`, DIVIDER];
+  for (const team of picture.teams) {
+    const status = describePlayoffStatus(team, picture);
+    lines.push(`${team.seed}. ${team.name} ${recordText(team)}, ${oneDecimal(team.pointsFor)} PF${status ? `: ${status}` : ''}`);
+    if (team.seed === picture.playoffTeamCount && team.seed < picture.teams.length) lines.push('── playoff line ──');
+  }
+  const cutLine = describePointsCutLine(picture);
+  if (cutLine) lines.push(cutLine);
+  return lines;
+}
+
 function bonusAwardLines({ heartbreaker, mercyRule, oneManArmy }: WeekAwards): string[] {
   const lines: string[] = [];
   if (heartbreaker) lines.push(awardLine('heartbreaker', `${heartbreaker.team} lost to ${heartbreaker.opponent} by ${oneDecimal(heartbreaker.margin)}`));
@@ -36,10 +54,10 @@ function bonusAwardLines({ heartbreaker, mercyRule, oneManArmy }: WeekAwards): s
 }
 
 /**
- * The full email: the roast, this week's awards, then the season leaderboard when there is one.
- * Plain text so it pastes straight into WhatsApp.
+ * The full email: the roast, this week's awards, the playoff primer late in the season, then the
+ * season leaderboard when there is one. Plain text so it pastes straight into WhatsApp.
  */
-export function formatEmailBody(awards: WeekAwards, roast: string, leaderboard?: SeasonLeaderboard): string {
+export function formatEmailBody(awards: WeekAwards, roast: string, leaderboard?: SeasonLeaderboard, playoffPicture?: PlayoffPicture): string {
   const lines: string[] = [];
 
   lines.push(roast.trim());
@@ -62,6 +80,11 @@ export function formatEmailBody(awards: WeekAwards, roast: string, leaderboard?:
   lines.push(awardLine('backedIntoIt', `${awards.backedIntoIt.team} won with ${oneDecimal(awards.backedIntoIt.score)}`));
   lines.push(awardLine('robbed', `${awards.robbed.team} lost with ${oneDecimal(awards.robbed.score)}`));
   lines.push(...bonusAwardLines(awards));
+
+  if (playoffPicture) {
+    lines.push('');
+    lines.push(...formatPlayoffPrimer(playoffPicture));
+  }
 
   if (leaderboard) {
     lines.push('');

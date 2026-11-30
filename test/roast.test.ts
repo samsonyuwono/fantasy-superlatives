@@ -4,6 +4,7 @@ import type { Agents, Verdict } from '../src/agents.js';
 import { verifyDraft } from '../src/factcheck.js';
 import type { WeekAwards } from '../src/awards.js';
 import type { SeasonLeaderboard } from '../src/leaderboard.js';
+import { fourTeamRace } from './playoff-picture.fixture.js';
 
 const awards: WeekAwards = {
   week: 5,
@@ -343,5 +344,30 @@ describe('parsePipelineMode', () => {
     const warn = vi.fn();
     expect(parsePipelineMode('yes', warn)).toBe('shadow');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Unknown ROAST_PIPELINE "yes"'));
+  });
+});
+
+describe('factSheet playoff race', () => {
+  const sheet = factSheet(awards, undefined, fourTeamRace);
+
+  it('lists every seed with the same status the email shows', () => {
+    expect(sheet).toContain('Playoff race (1 week left · top 2 make it). These statuses are exact; don\'t invent scenarios of your own:');
+    expect(sheet).toContain('- Seed 2: Bravo, 2-1, 500.0 points for: in if they win out with Charlie losing to Delta (Week 4); points for vs Charlie: −20.4');
+    expect(sheet).toContain('- Seed 4: Delta, 0-3, 250.0 points for: eliminated');
+  });
+
+  it('leaves the race out when there is no primer', () => {
+    expect(factSheet(awards)).not.toContain('Playoff race');
+  });
+
+  it('lets a roast quote records, points for and gaps from the race', () => {
+    const issues = verifyDraft(`Charlie is 2-1 on 520.4 points for and up 20.4 on Bravo. ${AWARD_NAMES}.`, sheet);
+    expect(issues).toEqual([]);
+  });
+
+  it('passes the race to the roast', async () => {
+    const legacy = vi.fn(async (_sheet: string) => 'legacy roast');
+    await generateRoast(awards, { apiKey: 'key', model: 'model', pipeline: 'off' }, { playoffPicture: fourTeamRace }, { agents: {} as Agents, legacy, log: () => {} });
+    expect(legacy.mock.calls[0]![0]).toContain('Seed 1: Alpha');
   });
 });

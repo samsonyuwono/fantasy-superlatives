@@ -21,10 +21,21 @@ export interface RawTeam {
   id?: number;
   name?: string;
   abbreviation?: string;
+  wins?: number;
+  losses?: number;
+  ties?: number;
+  regularSeasonPointsFor?: number;
+  playoffSeed?: number;
+}
+
+export interface RawScheduleSettings {
+  numberOfRegularSeasonMatchups?: number;
+  numberOfPlayoffTeams?: number;
 }
 
 interface RawLeagueInfo {
   rosterSettings?: { lineupPositionCount?: Record<string, number> };
+  scheduleSettings?: RawScheduleSettings;
 }
 
 const { Client } = espn as unknown as { Client: new (options: { leagueId: number }) => EspnClient };
@@ -72,6 +83,52 @@ export function lineupSlotsFromCounts(counts: Record<string, number> | undefined
   return slots.length ? slots : undefined;
 }
 
+export interface EspnPlayoffFormat {
+  regularSeasonLength: number;
+  playoffTeamCount: number;
+}
+
+/** The league's regular-season length and playoff size, or undefined when ESPN didn't send both. */
+export function espnPlayoffFormat(settings: RawScheduleSettings | undefined): EspnPlayoffFormat | undefined {
+  const regularSeasonLength = settings?.numberOfRegularSeasonMatchups;
+  const playoffTeamCount = settings?.numberOfPlayoffTeams;
+  if (typeof regularSeasonLength !== 'number' || typeof playoffTeamCount !== 'number') return undefined;
+  return { regularSeasonLength, playoffTeamCount };
+}
+
+export interface StandingsTeam {
+  teamId: number;
+  name: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  seed?: number;
+}
+
+export interface ScheduledMatchup {
+  week: number;
+  homeTeamId: number;
+  awayTeamId: number;
+}
+
+export interface Standings {
+  teams: StandingsTeam[];
+  remainingMatchups: ScheduledMatchup[];
+}
+
+function standingsTeam(team: RawTeam & { id: number }): StandingsTeam {
+  return {
+    teamId: team.id,
+    name: teamName(team),
+    wins: team.wins ?? 0,
+    losses: team.losses ?? 0,
+    ties: team.ties ?? 0,
+    pointsFor: team.regularSeasonPointsFor ?? 0,
+    seed: team.playoffSeed,
+  };
+}
+
 function normalizePlayer(rawPlayer: RawPlayer): NormalizedPlayer {
   return {
     name: rawPlayer.fullName ?? 'Unknown Player',
@@ -105,8 +162,8 @@ function makeClient(config: EspnConfig): EspnClient {
   return client;
 }
 
-async function fetchLineupSlots(client: EspnClient, config: EspnConfig): Promise<string[] | undefined> {
-  const league = await client.getLeagueInfo({ seasonId: config.seasonYear }).catch((error: unknown) => {
+async function lineupSlotsFrom(leagueInfo: Promise<RawLeagueInfo | undefined>): Promise<string[] | undefined> {
+  const league = await leagueInfo.catch((error: unknown) => {
     console.warn(`Could not load league lineup settings; using started slots instead. (${String(error)})`);
     return undefined;
   });
@@ -232,6 +289,31 @@ export async function checkLeagueAccess(config: EspnConfig): Promise<void> {
 export interface LeagueFetcher {
   week(week: number): Promise<WeekData>;
   earlierWeeks(weeks: number[]): Promise<(WeekData & { week: number })[]>;
+  playoffFormat(): Promise<EspnPlayoffFormat | undefined>;
+  standings(week: number, regularSeasonLength: number): Promise<Standings>;
+}
+
+async function fetchStandings(
+  client: EspnClient,
+  config: EspnConfig,
+  week: number,
+  regularSeasonLength: number,
+  lineupSlots: Promise<string[] | undefined>,
+): Promise<Standings> {
+  const remainingWeekNumbers = Array.from({ length: Math.max(0, regularSeasonLength - week) }, (_, i) => week + 1 + i);
+  const [teams, remainingWeeks] = await Promise.all([
+    withRetry(() => client.getTeamsAtWeek({ seasonId: config.seasonYear, scoringPeriodId: week })),
+    mapInBatches(remainingWeekNumbers, EARLIER_WEEKS_FETCHED_AT_ONCE, async (remainingWeek) => ({
+      week: remainingWeek,
+      ...(await withRetry(() => fetchWeekWith(client, config, remainingWeek, lineupSlots, false))),
+    })),
+  ]);
+  return {
+    teams: teams.filter((team): team is RawTeam & { id: number } => typeof team.id === 'number').map(standingsTeam),
+    remainingMatchups: remainingWeeks.flatMap(({ week: matchupWeek, matchups }) =>
+      matchups.map((matchup) => ({ week: matchupWeek, homeTeamId: matchup.home.teamId, awayTeamId: matchup.away.teamId })),
+    ),
+  };
 }
 
 /**
@@ -239,11 +321,14 @@ export interface LeagueFetcher {
  * `week` includes team names; `earlierWeeks` skips them so each week is a single request, and
  * fetches a few weeks at a time so a late-season tally isn't one big burst of requests.
  * The lineup settings let awards count slots a manager left empty; if they can't be loaded,
- * the awards fall back to the slots each manager actually started.
+ * the awards fall back to the slots each manager actually started. `playoffFormat` reads the
+ * same settings request, and throws if it failed. `standings` returns every team's record and
+ * seed after `week`, plus the matchups still to play in the regular season.
  */
 export function leagueFetcher(config: EspnConfig): LeagueFetcher {
   const client = makeClient(config);
-  const lineupSlots = fetchLineupSlots(client, config);
+  const leagueInfo = client.getLeagueInfo({ seasonId: config.seasonYear });
+  const lineupSlots = lineupSlotsFrom(leagueInfo);
   return {
     week: (week) => fetchWeekWith(client, config, week, lineupSlots, true),
     earlierWeeks: (weeks) =>
@@ -251,5 +336,7 @@ export function leagueFetcher(config: EspnConfig): LeagueFetcher {
         week,
         ...(await withRetry(() => fetchWeekWith(client, config, week, lineupSlots, false))),
       })),
+    playoffFormat: async () => espnPlayoffFormat((await leagueInfo)?.scheduleSettings),
+    standings: (week, regularSeasonLength) => fetchStandings(client, config, week, regularSeasonLength, lineupSlots),
   };
 }

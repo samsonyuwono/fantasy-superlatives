@@ -10,7 +10,10 @@ require writing any code — just send the owner a few values and they'll wire i
 3. **The Tuesday your Week 1 recap should go out** — the day after Week 1's Monday Night
    Football, in `YYYY-MM-DD` format.
 4. **The email address(es)** that should receive the recap (one per person who wants it).
-5. **If your league is private**, your ESPN login cookies (see below). If it's public, skip this.
+5. **How your league seeds the playoffs**: by record or by total points for, and what breaks
+   ties between teams with the same record (points for, or head-to-head). It's under League →
+   Settings → Playoffs on ESPN.
+6. **If your league is private**, your ESPN login cookies (see below). If it's public, skip this.
 
 > ⚠️ **About the cookies:** `espn_s2` and `SWID` are cookies from *your own logged-in ESPN
 > browser session* — they're not a special "league key," they're tied to your ESPN account.
@@ -30,7 +33,14 @@ require writing any code — just send the owner a few values and they'll wire i
 The owner adds one entry to the committed `leagues.json` (see `leagues.json.example` for the
 exact shape) with your league id, display name, season dates, and recipient email(s) — none of
 that is secret. Then they merge your `espnS2`/`swid` into the single `LEAGUE_SECRETS_JSON`
-GitHub Secret, keyed by the same league id. No workflow files, TypeScript, or other code ever
+GitHub Secret, keyed by the same league id.
+
+The seeding answer goes in the league's optional `playoffs` field, e.g.
+`"playoffs": { "seeding": "record", "tiebreaker": "pointsFor" }` (`seeding` is `record` or
+`points`; `tiebreaker` is `pointsFor` or `headToHead`). The last three regular-season recaps
+include a playoff primer. Everything else it needs (season length, playoff teams, byes) comes
+from ESPN. Without `playoffs`, the primer shows standings only, with no clinch or elimination
+scenarios. Divisions and multi-week matchups aren't supported. No workflow files, TypeScript, or other code ever
 need to change to add a league — only those two edits.
 
 The owner will do a dry run (`tsx src/recap.ts --dry-run --week N` against a past completed

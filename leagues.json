@@ -6,7 +6,8 @@
       "leagueId": 205041,
       "seasonYear": 2026,
       "seasonWeek1Tuesday": "2026-09-15",
-      "recipientEmails": ["samson.yuwono@gmail.com"]
+      "recipientEmails": ["samson.yuwono@gmail.com"],
+      "playoffs": { "seeding": "record", "tiebreaker": "pointsFor" }
     },
     {
       "id": "second",
@@ -14,7 +15,8 @@
       "leagueId": 1977661635,
       "seasonYear": 2026,
       "seasonWeek1Tuesday": "2026-09-15",
-      "recipientEmails": ["samson.yuwono@gmail.com"]
+      "recipientEmails": ["samson.yuwono@gmail.com"],
+      "playoffs": { "seeding": "record", "tiebreaker": "pointsFor" }
     }
   ]
 }

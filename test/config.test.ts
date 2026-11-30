@@ -95,3 +95,31 @@ describe('accountsToUpdate', () => {
     expect(accountsToUpdate(['new'], secrets)).toEqual([]);
   });
 });
+
+describe('parseLeaguesJson playoffs rules', () => {
+  const withPlayoffs = (playoffs: unknown) => JSON.stringify({ leagues: [{ ...VALID_LEAGUE, playoffs }] });
+
+  it('leaves playoffs undefined when the field is absent', () => {
+    expect(parseLeaguesJson(JSON.stringify({ leagues: [VALID_LEAGUE] }))[0]!.playoffs).toBeUndefined();
+  });
+
+  it('parses seeding and tiebreaker', () => {
+    expect(parseLeaguesJson(withPlayoffs({ seeding: 'record', tiebreaker: 'pointsFor' }))[0]!.playoffs).toEqual({ seeding: 'record', tiebreaker: 'pointsFor' });
+  });
+
+  it('allows the tiebreaker to be left out', () => {
+    expect(parseLeaguesJson(withPlayoffs({ seeding: 'points' }))[0]!.playoffs).toEqual({ seeding: 'points' });
+  });
+
+  it('throws naming the league on an unknown seeding', () => {
+    expect(() => parseLeaguesJson(withPlayoffs({ seeding: 'divisions' }))).toThrow('League "main": "playoffs.seeding" must be one of record, points');
+  });
+
+  it('throws naming the league on an unknown tiebreaker', () => {
+    expect(() => parseLeaguesJson(withPlayoffs({ seeding: 'record', tiebreaker: 'coinFlip' }))).toThrow('"playoffs.tiebreaker" must be one of pointsFor, headToHead');
+  });
+
+  it('throws when playoffs is not an object', () => {
+    expect(() => parseLeaguesJson(withPlayoffs('record'))).toThrow('"playoffs" must be an object');
+  });
+});
