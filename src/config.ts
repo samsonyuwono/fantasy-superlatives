@@ -28,18 +28,18 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
-function isOneOf<T extends string>(options: readonly T[], value: unknown): value is T {
-  return options.some((option) => option === value);
+function isAllowedValue<T extends string>(allowedValues: readonly T[], value: unknown): value is T {
+  return allowedValues.some((allowedValue) => allowedValue === value);
 }
 
 function parsePlayoffRules(raw: unknown, id: string): PlayoffRules | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'object' || raw === null) throw new Error(`League "${id}": "playoffs" must be an object if present`);
   const rules = raw as Record<string, unknown>;
-  if (!isOneOf(PLAYOFF_SEEDINGS, rules.seeding)) {
+  if (!isAllowedValue(PLAYOFF_SEEDINGS, rules.seeding)) {
     throw new Error(`League "${id}": "playoffs.seeding" must be one of ${PLAYOFF_SEEDINGS.join(', ')}`);
   }
-  if (rules.tiebreaker !== undefined && !isOneOf(PLAYOFF_TIEBREAKERS, rules.tiebreaker)) {
+  if (rules.tiebreaker !== undefined && !isAllowedValue(PLAYOFF_TIEBREAKERS, rules.tiebreaker)) {
     throw new Error(`League "${id}": "playoffs.tiebreaker" must be one of ${PLAYOFF_TIEBREAKERS.join(', ')} if present`);
   }
   return { seeding: rules.seeding, tiebreaker: rules.tiebreaker };
