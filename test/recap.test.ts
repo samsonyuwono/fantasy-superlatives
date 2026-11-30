@@ -62,12 +62,12 @@ describe('playoffPictureFor', () => {
       { week: 14, homeTeamId: 1, awayTeamId: 2 },
     ],
   };
-  const fetcherWith = (playoffFormat: LeagueFetcher['playoffFormat']) => {
+  const fetcherWith = (playoffSettings: LeagueFetcher['playoffSettings']) => {
     const standingsCalls: number[] = [];
     const fetcher: LeagueFetcher = {
       week: async () => ({ matchups: [] }),
       earlierWeeks: async () => [],
-      playoffFormat,
+      playoffSettings,
       standings: async (week) => {
         standingsCalls.push(week);
         return standings;
@@ -88,14 +88,14 @@ describe('playoffPictureFor', () => {
     const picture = await playoffPictureFor(fetcher, league, 12);
     expect(standingsCalls).toEqual([12]);
     expect(picture?.teams.map((team) => team.name)).toEqual(['Alpha', 'Bravo']);
-    expect(picture?.teams[0]!.playoff).toEqual({ kind: 'clinched' });
+    expect(picture?.teams[0]!.playoffRace).toEqual({ kind: 'clinched' });
   });
 
   it('gives standings only without playoff rules', async () => {
     const { fetcher } = fetcherWith(fourteenWeeksOnePlayoffSpot);
     const picture = await playoffPictureFor(fetcher, { ...league, playoffs: undefined }, 12);
     expect(picture?.seeding).toBe('unknown');
-    expect(picture?.teams[0]!.playoff).toBeUndefined();
+    expect(picture?.teams[0]!.playoffRace).toBeUndefined();
   });
 
   it('skips the primer when ESPN sends no playoff settings', async () => {

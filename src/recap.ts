@@ -8,7 +8,7 @@ import { buildLeaderboard, type SeasonLeaderboard } from './leaderboard.js';
 import { generateRoast, parsePipelineMode, type PipelineMode } from './roast.js';
 import { formatEmailBody, formatSubject } from './format.js';
 import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from './emailer.js';
-import { isPrimerWeek, playoffFormat, playoffPicture as buildPlayoffPicture, type PlayoffPicture } from './playoffs.js';
+import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, type PlayoffPicture } from './playoffs.js';
 import { completedWeek, isInSeason } from './week.js';
 import { required, githubRunUrl, setGithubOutput } from './env.js';
 import {
@@ -56,12 +56,12 @@ const asError = (caught: unknown) => (caught instanceof Error ? caught : new Err
  * weeks or ESPN sent no playoff settings. Throws when ESPN's data can't be trusted for the primer.
  */
 export async function playoffPictureFor(espnFetcher: LeagueFetcher, league: LeagueConfig, week: number): Promise<PlayoffPicture | undefined> {
-  const espnFormat = await espnFetcher.playoffFormat();
-  if (!espnFormat) {
+  const espnSettings = await espnFetcher.playoffSettings();
+  if (!espnSettings) {
     console.warn(`[${league.displayName}] ESPN sent no playoff settings, so there's no playoff primer.`);
     return undefined;
   }
-  const format = playoffFormat(espnFormat, league.playoffs);
+  const format = playoffFormatFor(espnSettings, league.playoffs);
   if (!isPrimerWeek(week, format)) return undefined;
   if (!league.playoffs) console.warn(`[${league.displayName}] No "playoffs" rules in leagues.json, so the primer shows standings only.`);
   return buildPlayoffPicture(await espnFetcher.standings(week, format.regularSeasonLength), format, week);

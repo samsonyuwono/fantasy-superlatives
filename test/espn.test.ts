@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffFormat } from '../src/espn.js';
+import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../src/espn.js';
 
 const calls = vi.hoisted(() => ({
   boxscores: [] as number[],
@@ -153,13 +153,13 @@ describe('leagueFetcher', () => {
 describe('leagueFetcher playoffs', () => {
   it('reads the playoff format from the shared league settings request', async () => {
     calls.leagueInfo = 'ok';
-    await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffFormat()).resolves.toEqual({ regularSeasonLength: 14, playoffTeamCount: 6 });
+    await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffSettings()).resolves.toEqual({ regularSeasonLength: 14, playoffTeamCount: 6 });
   });
 
   it('rejects the playoff format when the settings request failed', async () => {
     calls.leagueInfo = 503;
     try {
-      await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffFormat()).rejects.toThrow('503');
+      await expect(leagueFetcher({ leagueId: 1, seasonYear: 2026 }).playoffSettings()).rejects.toThrow('503');
     } finally {
       calls.leagueInfo = 'ok';
     }
@@ -190,15 +190,15 @@ describe('leagueFetcher playoffs', () => {
   });
 });
 
-describe('espnPlayoffFormat', () => {
+describe('espnPlayoffSettings', () => {
   it('reads the regular-season length and playoff team count', () => {
-    expect(espnPlayoffFormat({ numberOfRegularSeasonMatchups: 15, numberOfPlayoffTeams: 4 })).toEqual({ regularSeasonLength: 15, playoffTeamCount: 4 });
+    expect(espnPlayoffSettings({ numberOfRegularSeasonMatchups: 15, numberOfPlayoffTeams: 4 })).toEqual({ regularSeasonLength: 15, playoffTeamCount: 4 });
   });
 
   it('is undefined when either setting is missing', () => {
-    expect(espnPlayoffFormat(undefined)).toBeUndefined();
-    expect(espnPlayoffFormat({ numberOfRegularSeasonMatchups: 14 })).toBeUndefined();
-    expect(espnPlayoffFormat({ numberOfPlayoffTeams: 6 })).toBeUndefined();
+    expect(espnPlayoffSettings(undefined)).toBeUndefined();
+    expect(espnPlayoffSettings({ numberOfRegularSeasonMatchups: 14 })).toBeUndefined();
+    expect(espnPlayoffSettings({ numberOfPlayoffTeams: 6 })).toBeUndefined();
   });
 });
 

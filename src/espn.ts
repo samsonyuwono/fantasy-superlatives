@@ -83,13 +83,13 @@ export function lineupSlotsFromCounts(counts: Record<string, number> | undefined
   return slots.length ? slots : undefined;
 }
 
-export interface EspnPlayoffFormat {
+export interface EspnPlayoffSettings {
   regularSeasonLength: number;
   playoffTeamCount: number;
 }
 
 /** The league's regular-season length and playoff size, or undefined when ESPN didn't send both. */
-export function espnPlayoffFormat(settings: RawScheduleSettings | undefined): EspnPlayoffFormat | undefined {
+export function espnPlayoffSettings(settings: RawScheduleSettings | undefined): EspnPlayoffSettings | undefined {
   const regularSeasonLength = settings?.numberOfRegularSeasonMatchups;
   const playoffTeamCount = settings?.numberOfPlayoffTeams;
   if (typeof regularSeasonLength !== 'number' || typeof playoffTeamCount !== 'number') return undefined;
@@ -289,7 +289,7 @@ export async function checkLeagueAccess(config: EspnConfig): Promise<void> {
 export interface LeagueFetcher {
   week(week: number): Promise<WeekData>;
   earlierWeeks(weeks: number[]): Promise<(WeekData & { week: number })[]>;
-  playoffFormat(): Promise<EspnPlayoffFormat | undefined>;
+  playoffSettings(): Promise<EspnPlayoffSettings | undefined>;
   standings(week: number, regularSeasonLength: number): Promise<Standings>;
 }
 
@@ -321,7 +321,7 @@ async function fetchStandings(
  * `week` includes team names; `earlierWeeks` skips them so each week is a single request, and
  * fetches a few weeks at a time so a late-season tally isn't one big burst of requests.
  * The lineup settings let awards count slots a manager left empty; if they can't be loaded,
- * the awards fall back to the slots each manager actually started. `playoffFormat` reads the
+ * the awards fall back to the slots each manager actually started. `playoffSettings` reads the
  * same settings request, and throws if it failed. `standings` returns every team's record and
  * seed after `week`, plus the matchups still to play in the regular season.
  */
@@ -336,7 +336,7 @@ export function leagueFetcher(config: EspnConfig): LeagueFetcher {
         week,
         ...(await withRetry(() => fetchWeekWith(client, config, week, lineupSlots, false))),
       })),
-    playoffFormat: async () => espnPlayoffFormat((await leagueInfo)?.scheduleSettings),
+    playoffSettings: async () => espnPlayoffSettings((await leagueInfo)?.scheduleSettings),
     standings: (week, regularSeasonLength) => fetchStandings(client, config, week, regularSeasonLength, lineupSlots),
   };
 }

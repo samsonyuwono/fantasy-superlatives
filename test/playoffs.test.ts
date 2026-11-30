@@ -4,8 +4,8 @@ import {
   describePointsCutLine,
   describeRace,
   isPrimerWeek,
-  playoffFormat,
-  playoffPicture,
+  playoffFormatFor,
+  buildPlayoffPicture,
   recordText,
   type PlayoffFormat,
   type PlayoffPicture,
@@ -37,12 +37,12 @@ function roundRobin(teamIds: number[], firstWeek: number, weeks: number): Schedu
 const RECORD_WITH_POINTS_FOR: PlayoffRules = { seeding: 'record', tiebreaker: 'pointsFor' };
 
 function format(regularSeasonLength: number, playoffTeamCount: number, rules?: PlayoffRules): PlayoffFormat {
-  return playoffFormat({ regularSeasonLength, playoffTeamCount }, rules);
+  return playoffFormatFor({ regularSeasonLength, playoffTeamCount }, rules);
 }
 
 const statusesOf = (picture: PlayoffPicture) => Object.fromEntries(picture.teams.map((entry) => [entry.name, describePlayoffStatus(entry, picture)]));
 
-describe('playoffFormat', () => {
+describe('playoffFormatFor', () => {
   it.each([
     [6, 2],
     [4, 0],
@@ -77,12 +77,12 @@ describe('isPrimerWeek', () => {
   });
 });
 
-describe('playoffPicture: 4 teams, top 2 make it, 1 week left', () => {
+describe('buildPlayoffPicture: 4 teams, top 2 make it, 1 week left', () => {
   const teams = [team(1, 'Alpha', 3, 0, 400, 1), team(2, 'Bravo', 2, 1, 350, 2), team(3, 'Charlie', 1, 2, 300, 3), team(4, 'Delta', 0, 3, 250, 4)];
   const standings: Standings = { teams, remainingMatchups: [matchup(4, 1, 4), matchup(4, 2, 3)] };
 
   it('clinches, eliminates, and leaves a tie at the line to the tiebreaker', () => {
-    const picture = playoffPicture(standings, format(4, 2, RECORD_WITH_POINTS_FOR), 3);
+    const picture = buildPlayoffPicture(standings, format(4, 2, RECORD_WITH_POINTS_FOR), 3);
     expect(statusesOf(picture)).toEqual({
       Alpha: 'clinched a playoff spot',
       Bravo: 'clinches a playoff spot by winning out',
@@ -92,15 +92,15 @@ describe('playoffPicture: 4 teams, top 2 make it, 1 week left', () => {
   });
 
   it('says "a tiebreaker" when the league breaks ties another way', () => {
-    const picture = playoffPicture(standings, format(4, 2, { seeding: 'record', tiebreaker: 'headToHead' }), 3);
+    const picture = buildPlayoffPicture(standings, format(4, 2, { seeding: 'record', tiebreaker: 'headToHead' }), 3);
     expect(statusesOf(picture).Charlie).toBe('can only get in on a tiebreaker');
   });
 });
 
-describe('playoffPicture: a three-way tie is never a clinch', () => {
+describe('buildPlayoffPicture: a three-way tie is never a clinch', () => {
   const teams = [team(1, 'Alpha', 3, 0, 600, 1), team(2, 'Bravo', 2, 1, 500, 2), team(3, 'Charlie', 2, 1, 520, 3), team(4, 'Delta', 0, 3, 250, 4)];
   const standings: Standings = { teams, remainingMatchups: [matchup(4, 1, 2), matchup(4, 3, 4)] };
-  const picture = playoffPicture(standings, format(4, 2, RECORD_WITH_POINTS_FOR), 3);
+  const picture = buildPlayoffPicture(standings, format(4, 2, RECORD_WITH_POINTS_FOR), 3);
 
   it('needs Alpha to win, because a loss can leave three teams level for two spots', () => {
     expect(statusesOf(picture).Alpha).toBe('clinches a playoff spot by winning out');
@@ -115,11 +115,11 @@ describe('playoffPicture: a three-way tie is never a clinch', () => {
   });
 });
 
-describe('playoffPicture: 12 teams, top 6 make it, 2 byes, 2 weeks left', () => {
+describe('buildPlayoffPicture: 12 teams, top 6 make it, 2 byes, 2 weeks left', () => {
   const records: [number, number][] = [[11, 1], [10, 2], [8, 4], [7, 5], [7, 5], [6, 6], [6, 6], [5, 7], [5, 7], [4, 8], [2, 10], [1, 11]];
   const teams = records.map(([wins, losses], i) => team(i + 1, `Team ${i + 1}`, wins, losses, 1500 - i * 10, i + 1));
   const standings: Standings = { teams, remainingMatchups: roundRobin(teams.map((entry) => entry.teamId), 13, 2) };
-  const picture = playoffPicture(standings, format(14, 6, RECORD_WITH_POINTS_FOR), 12);
+  const picture = buildPlayoffPicture(standings, format(14, 6, RECORD_WITH_POINTS_FOR), 12);
   const statuses = statusesOf(picture);
 
   it('marks the byes and the dead teams', () => {
@@ -130,8 +130,8 @@ describe('playoffPicture: 12 teams, top 6 make it, 2 byes, 2 weeks left', () => 
   });
 
   it('never clinches more teams than there are spots', () => {
-    const clinchedPlayoff = picture.teams.filter((entry) => entry.playoff?.kind === 'clinched');
-    const clinchedBye = picture.teams.filter((entry) => entry.bye?.kind === 'clinched');
+    const clinchedPlayoff = picture.teams.filter((entry) => entry.playoffRace?.kind === 'clinched');
+    const clinchedBye = picture.teams.filter((entry) => entry.byeRace?.kind === 'clinched');
     expect(clinchedPlayoff.length).toBeLessThanOrEqual(6);
     expect(clinchedBye.length).toBeLessThanOrEqual(2);
   });
@@ -141,15 +141,15 @@ describe('playoffPicture: 12 teams, top 6 make it, 2 byes, 2 weeks left', () => 
   });
 });
 
-describe('playoffPicture: 10 teams, top 4 make it, no byes', () => {
+describe('buildPlayoffPicture: 10 teams, top 4 make it, no byes', () => {
   const records: [number, number][] = [[10, 3], [9, 4], [8, 5], [7, 6], [7, 6], [6, 7], [6, 7], [5, 8], [4, 9], [3, 10]];
   const teams = records.map(([wins, losses], i) => team(i + 1, `Team ${i + 1}`, wins, losses, 1400 - i * 10, i + 1));
   const standings: Standings = { teams, remainingMatchups: roundRobin(teams.map((entry) => entry.teamId), 14, 1) };
-  const picture = playoffPicture(standings, format(14, 4, RECORD_WITH_POINTS_FOR), 13);
+  const picture = buildPlayoffPicture(standings, format(14, 4, RECORD_WITH_POINTS_FOR), 13);
 
   it('has no bye race', () => {
     expect(picture.byeCount).toBe(0);
-    expect(picture.teams.every((entry) => entry.bye === undefined)).toBe(true);
+    expect(picture.teams.every((entry) => entry.byeRace === undefined)).toBe(true);
     expect(describeRace(picture)).toBe('1 week left · top 4 make it');
   });
 
@@ -158,100 +158,100 @@ describe('playoffPicture: 10 teams, top 4 make it, no byes', () => {
   });
 });
 
-describe('playoffPicture: 8 teams, top 6 make it', () => {
+describe('buildPlayoffPicture: 8 teams, top 6 make it', () => {
   const records: [number, number][] = [[10, 2], [9, 3], [7, 5], [6, 6], [6, 6], [5, 7], [3, 9], [2, 10]];
   const teams = records.map(([wins, losses], i) => team(i + 1, `Team ${i + 1}`, wins, losses, 1300 - i * 10, i + 1));
   const standings: Standings = { teams, remainingMatchups: roundRobin(teams.map((entry) => entry.teamId), 13, 2) };
 
   it('lets only two teams miss out', () => {
-    const picture = playoffPicture(standings, format(14, 6, RECORD_WITH_POINTS_FOR), 12);
+    const picture = buildPlayoffPicture(standings, format(14, 6, RECORD_WITH_POINTS_FOR), 12);
     expect(picture.playoffTeamCount).toBe(6);
     expect(statusesOf(picture)['Team 1']).toBe('clinched a first-round bye');
     expect(statusesOf(picture)['Team 8']).toBe('eliminated');
   });
 });
 
-describe('playoffPicture: ties in records', () => {
+describe('buildPlayoffPicture: ties in records', () => {
   it('counts a tie as half a win and as a game played', () => {
     const teams = [team(1, 'Alpha', 6, 5, 900), team(2, 'Bravo', 5, 5, 950, undefined, 1), team(3, 'Charlie', 5, 6, 990)];
-    const picture = playoffPicture({ teams, remainingMatchups: [] }, format(11, 1), 11);
+    const picture = buildPlayoffPicture({ teams, remainingMatchups: [] }, format(11, 1), 11);
     expect(picture.teams.map((entry) => entry.name)).toEqual(['Alpha', 'Bravo', 'Charlie']);
     expect(recordText(picture.teams[1]!)).toBe('5-5-1');
     expect(recordText(picture.teams[0]!)).toBe('6-5');
   });
 });
 
-describe('playoffPicture: seeding the primer can’t work out', () => {
+describe('buildPlayoffPicture: seeding the primer can’t work out', () => {
   const teams = [team(1, 'Alpha', 8, 4, 1400, 1), team(2, 'Bravo', 7, 5, 1300, 2), team(3, 'Charlie', 6, 6, 1250, 3), team(4, 'Delta', 5, 7, 1200, 4)];
   const standings: Standings = { teams, remainingMatchups: [matchup(13, 1, 2), matchup(13, 3, 4), matchup(14, 1, 3), matchup(14, 2, 4)] };
 
   it('gives a points-seeded league standings and the cut line, with no win scenarios', () => {
-    const picture = playoffPicture(standings, format(14, 2, { seeding: 'points' }), 12);
+    const picture = buildPlayoffPicture(standings, format(14, 2, { seeding: 'points' }), 12);
     expect(Object.values(statusesOf(picture)).every((status) => status === undefined)).toBe(true);
     expect(describePointsCutLine(picture)).toBe('Bravo holds the last playoff spot by 50.0 points for over Charlie.');
   });
 
   it('gives a league without playoff rules standings only', () => {
-    const picture = playoffPicture(standings, format(14, 2), 12);
+    const picture = buildPlayoffPicture(standings, format(14, 2), 12);
     expect(picture.seeding).toBe('unknown');
     expect(Object.values(statusesOf(picture)).every((status) => status === undefined)).toBe(true);
     expect(describePointsCutLine(picture)).toBeUndefined();
   });
 });
 
-describe('playoffPicture: the final week', () => {
+describe('buildPlayoffPicture: the final week', () => {
   it('gives the final seeds, with nothing left to play', () => {
     const teams = [team(1, 'Alpha', 10, 4, 1500, 1), team(2, 'Bravo', 9, 5, 1400, 2), team(3, 'Charlie', 8, 6, 1300, 3), team(4, 'Delta', 3, 11, 1000, 4)];
-    const picture = playoffPicture({ teams, remainingMatchups: [] }, format(14, 3, RECORD_WITH_POINTS_FOR), 14);
+    const picture = buildPlayoffPicture({ teams, remainingMatchups: [] }, format(14, 3, RECORD_WITH_POINTS_FOR), 14);
     expect(picture.weeksLeft).toBe(0);
     expect(statusesOf(picture)).toEqual({ Alpha: 'first-round bye', Bravo: 'in the playoffs', Charlie: 'in the playoffs', Delta: 'out' });
     expect(describeRace(picture)).toBe('top 3 make it · top 1 get byes');
   });
 });
 
-describe('playoffPicture: seed order', () => {
+describe('buildPlayoffPicture: seed order', () => {
   it('uses ESPN’s seeds, even when they disagree with points for', () => {
     const teams = [team(1, 'Alpha', 6, 6, 1500, 2), team(2, 'Bravo', 6, 6, 1400, 1)];
-    const picture = playoffPicture({ teams, remainingMatchups: [] }, format(12, 1), 12);
+    const picture = buildPlayoffPicture({ teams, remainingMatchups: [] }, format(12, 1), 12);
     expect(picture.teams.map((entry) => entry.name)).toEqual(['Bravo', 'Alpha']);
   });
 
   it('falls back to record, then points for, when ESPN sends no seeds', () => {
     const teams = [team(1, 'Alpha', 5, 7, 1500), team(2, 'Bravo', 6, 6, 1400), team(3, 'Charlie', 6, 6, 1450)];
-    const picture = playoffPicture({ teams, remainingMatchups: [] }, format(12, 1), 12);
+    const picture = buildPlayoffPicture({ teams, remainingMatchups: [] }, format(12, 1), 12);
     expect(picture.teams.map((entry) => entry.name)).toEqual(['Charlie', 'Bravo', 'Alpha']);
   });
 });
 
-describe('playoffPicture: refuses data that doesn’t line up', () => {
+describe('buildPlayoffPicture: refuses data that doesn’t line up', () => {
   const teams = [team(1, 'Alpha', 7, 5, 1400, 1), team(2, 'Bravo', 6, 6, 1300, 2)];
 
   it('throws when ESPN’s records are a week behind', () => {
     const stale = [team(1, 'Alpha', 7, 4, 1400, 1), team(2, 'Bravo', 6, 5, 1300, 2)];
-    expect(() => playoffPicture({ teams: stale, remainingMatchups: [matchup(13, 1, 2), matchup(14, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
+    expect(() => buildPlayoffPicture({ teams: stale, remainingMatchups: [matchup(13, 1, 2), matchup(14, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
       "ESPN's standings don't match Week 12 yet: Alpha shows 11 games played, not 12.",
     );
   });
 
   it('throws when the schedule has a team that isn’t in the standings', () => {
-    expect(() => playoffPicture({ teams, remainingMatchups: [matchup(13, 1, 9), matchup(14, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
+    expect(() => buildPlayoffPicture({ teams, remainingMatchups: [matchup(13, 1, 9), matchup(14, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
       "isn't in the standings",
     );
   });
 
   it('throws when the schedule is missing a week', () => {
-    expect(() => playoffPicture({ teams, remainingMatchups: [matchup(13, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
+    expect(() => buildPlayoffPicture({ teams, remainingMatchups: [matchup(13, 1, 2)] }, format(14, 1, RECORD_WITH_POINTS_FOR), 12)).toThrow(
       "doesn't give Alpha 2 games",
     );
   });
 });
 
-describe('playoffPicture: ESPN’s largest league', () => {
+describe('buildPlayoffPicture: ESPN’s largest league', () => {
   it('works out 20 teams with 2 weeks left (about a million outcomes) in time', () => {
     const teams = Array.from({ length: 20 }, (_, i) => team(i + 1, `Team ${i + 1}`, 12 - Math.floor(i / 2), Math.floor(i / 2), 2000 - i * 10, i + 1));
     const standings: Standings = { teams, remainingMatchups: roundRobin(teams.map((entry) => entry.teamId), 13, 2) };
     const started = Date.now();
-    const picture = playoffPicture(standings, format(14, 8, RECORD_WITH_POINTS_FOR), 12);
+    const picture = buildPlayoffPicture(standings, format(14, 8, RECORD_WITH_POINTS_FOR), 12);
     expect(Date.now() - started).toBeLessThan(5000);
     expect(picture.teams).toHaveLength(20);
     expect(statusesOf(picture)['Team 20']).toBe('eliminated');
@@ -260,73 +260,73 @@ describe('playoffPicture: ESPN’s largest league', () => {
 
 describe('describePlayoffStatus wording', () => {
   const picture: PlayoffPicture = { weeksLeft: 2, playoffTeamCount: 6, byeCount: 2, seeding: 'record', tiebreaker: 'pointsFor', teams: [] };
-  const bubbleTeam = (playoff: RaceStatus, bye?: RaceStatus): PrimerTeam => ({ ...team(7, 'Isha boii', 6, 6, 1300), seed: 7, playoff, bye });
+  const bubbleTeam = (playoff: RaceStatus, bye?: RaceStatus): PrimerTeam => ({ ...team(7, 'Isha boii', 6, 6, 1300), seed: 7, playoffRace: playoff, byeRace: bye });
   const result = (winner: string, loser: string, week: number) => ({ winner, loser, week });
 
   it('names the results that are enough when the team wins out', () => {
-    const help = { resultsIfWinningOut: [result('JoJaJa', 'Indomie Gang', 13), result('Cokerface', 'The Champ', 14)], thoseResultsAreEnough: true };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 2, help }), picture)).toBe(
+    const help = { resultsNeededIfWinningOut: [result('JoJaJa', 'Indomie Gang', 13), result('Cokerface', 'The Champ', 14)], resultsAreEnough: true };
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 2, help }), picture)).toBe(
       'in if they win out with Indomie Gang losing to JoJaJa (Week 13) and The Champ losing to Cokerface (Week 14)',
     );
   });
 
   it('says more help is needed when the must-have results aren’t enough on their own', () => {
-    const help = { resultsIfWinningOut: [result('JoJaJa', 'Indomie Gang', 13)], thoseResultsAreEnough: false };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 2, help }), picture)).toBe(
+    const help = { resultsNeededIfWinningOut: [result('JoJaJa', 'Indomie Gang', 13)], resultsAreEnough: false };
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 2, help }), picture)).toBe(
       'needs to win out and more help, including Indomie Gang losing to JoJaJa (Week 13)',
     );
   });
 
   it('lists at most three teams', () => {
-    const resultsIfWinningOut = [13, 13, 14, 14, 14].map((week, i) => result(`Winner ${i + 1}`, `Loser ${i + 1}`, week));
-    const help = { resultsIfWinningOut, thoseResultsAreEnough: true };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 2, help }), picture)).toBe(
+    const resultsNeededIfWinningOut = [13, 13, 14, 14, 14].map((week, i) => result(`Winner ${i + 1}`, `Loser ${i + 1}`, week));
+    const help = { resultsNeededIfWinningOut, resultsAreEnough: true };
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 2, help }), picture)).toBe(
       'in if they win out with Loser 1 losing to Winner 1 (Week 13), Loser 2 losing to Winner 2 (Week 13), Loser 3 losing to Winner 3 (Week 14) and 2 more teams losing',
     );
   });
 
   it('groups a team’s results, and says "losing out" when it needs to lose every game', () => {
     const help = {
-      resultsIfWinningOut: [result('Burrow', 'Ken Walker', 13), result('Hailee', 'Ken Walker', 14), result('Summer', 'DanielSan', 14)],
-      thoseResultsAreEnough: false,
+      resultsNeededIfWinningOut: [result('Burrow', 'Ken Walker', 13), result('Hailee', 'Ken Walker', 14), result('Summer', 'DanielSan', 14)],
+      resultsAreEnough: false,
     };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 2, help }), picture)).toBe(
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 2, help }), picture)).toBe(
       'needs to win out and more help, including Ken Walker losing out and DanielSan losing to Summer (Week 14)',
     );
   });
 
   it('gives the wins needed when no single result is a must', () => {
-    const help = { resultsIfWinningOut: [], thoseResultsAreEnough: false };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 1, help }), picture)).toBe(
+    const help = { resultsNeededIfWinningOut: [], resultsAreEnough: false };
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 1, help }), picture)).toBe(
       'needs 1 more win and help, with no single result a must',
     );
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canClinchOnWins: true, fewestWinsToGetIn: 2, help }), picture)).toBe(
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', canGetInWithoutTiebreaker: true, fewestWinsToGetInWithHelp: 2, help }), picture)).toBe(
       'needs to win out and help, with no single result a must',
     );
   });
 
   it('leaves out a bye the team could only get on a tiebreaker', () => {
-    const tiebreakerOnlyBye: RaceStatus = { kind: 'alive', canClinchOnWins: false };
-    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', winsToClinch: 2, canClinchOnWins: true }, tiebreakerOnlyBye), picture)).toBe(
+    const tiebreakerOnlyBye: RaceStatus = { kind: 'alive', canGetInWithoutTiebreaker: false };
+    expect(describePlayoffStatus(bubbleTeam({ kind: 'alive', winsToClinch: 2, canGetInWithoutTiebreaker: true }, tiebreakerOnlyBye), picture)).toBe(
       'clinches a playoff spot by winning out',
     );
   });
 
   it('keeps a bye the team can still win outright', () => {
-    const byeOnWins: RaceStatus = { kind: 'alive', canClinchOnWins: true };
+    const byeOnWins: RaceStatus = { kind: 'alive', canGetInWithoutTiebreaker: true };
     expect(describePlayoffStatus(bubbleTeam({ kind: 'clinched' }, byeOnWins), picture)).toBe('clinched a playoff spot; still alive for a bye');
   });
 });
 
-describe('playoffPicture: bye race', () => {
+describe('buildPlayoffPicture: bye race', () => {
   it('marks a bye reachable only on the tiebreaker as not winnable on wins', () => {
     const records: [string, number, number][] = [['Alpha', 9, 2], ['Bravo', 8, 3], ['Charlie', 5, 6], ['Delta', 4, 7], ['Echo', 3, 8], ['Foxtrot', 2, 9]];
     const teams = records.map(([name, wins, losses], i) => team(i + 1, name, wins, losses, 1400 - i * 10, i + 1));
     const remainingMatchups = roundRobin(teams.map((entry) => entry.teamId), 12, 3);
-    const picture = playoffPicture({ teams, remainingMatchups }, format(14, 6, RECORD_WITH_POINTS_FOR), 11);
+    const picture = buildPlayoffPicture({ teams, remainingMatchups }, format(14, 6, RECORD_WITH_POINTS_FOR), 11);
     expect(picture.byeCount).toBe(2);
     const charlie = picture.teams.find((entry) => entry.name === 'Charlie')!;
-    expect(charlie.bye).toEqual({ kind: 'alive', canClinchOnWins: false });
+    expect(charlie.byeRace).toEqual({ kind: 'alive', canGetInWithoutTiebreaker: false });
     expect(describePlayoffStatus(charlie, picture)).not.toContain('bye');
   });
 });

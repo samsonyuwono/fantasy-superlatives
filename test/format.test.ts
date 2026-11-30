@@ -154,7 +154,7 @@ describe('formatPlayoffPrimer', () => {
   });
 
   it('shows standings only when there is nothing certain to say', () => {
-    const standingsOnly = { ...fourTeamRace, seeding: 'unknown' as const, teams: fourTeamRace.teams.map(({ playoff, bye, pointsForEdge, ...rest }) => rest) };
+    const standingsOnly = { ...fourTeamRace, seeding: 'unknown' as const, teams: fourTeamRace.teams.map(({ playoffRace, byeRace, pointsForEdge, ...rest }) => rest) };
     expect(formatPlayoffPrimer(standingsOnly)[3]).toBe('1. Alpha 3-0, 600.0 PF');
   });
 });

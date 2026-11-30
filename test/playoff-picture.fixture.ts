@@ -1,6 +1,6 @@
-import { playoffFormat, playoffPicture, type PlayoffPicture } from '../src/playoffs.js';
+import { playoffFormatFor, buildPlayoffPicture, type PlayoffPicture } from '../src/playoffs.js';
 
-export const fourTeamRace: PlayoffPicture = playoffPicture(
+export const fourTeamRace: PlayoffPicture = buildPlayoffPicture(
   {
     teams: [
       { teamId: 1, name: 'Alpha', wins: 3, losses: 0, ties: 0, pointsFor: 600, seed: 1 },
@@ -13,6 +13,6 @@ export const fourTeamRace: PlayoffPicture = playoffPicture(
       { week: 4, homeTeamId: 3, awayTeamId: 4 },
     ],
   },
-  playoffFormat({ regularSeasonLength: 4, playoffTeamCount: 2 }, { seeding: 'record', tiebreaker: 'pointsFor' }),
+  playoffFormatFor({ regularSeasonLength: 4, playoffTeamCount: 2 }, { seeding: 'record', tiebreaker: 'pointsFor' }),
   3,
 );
