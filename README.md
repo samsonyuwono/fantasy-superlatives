@@ -54,7 +54,7 @@ and still won. Getting away with murder. 😴
 
 ## How it works
 
-<img src="docs/roast-pipeline.png" alt="Roast pipeline: ESPN scores, awards, planner, writer, automatic check, fact-checker, retries, fallback, email" width="320" align="right">
+<img src="docs/roast-pipeline.png" alt="Roast pipeline: ESPN scores, awards, planner, writer, automatic check, fact-checker, retries, fallback, email" width="360">
 
 
 ```
