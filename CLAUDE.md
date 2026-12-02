@@ -7,7 +7,6 @@ Personal project. Every Tuesday it emails a recap of the past NFL week for each 
 - Pipeline: `espn.ts` (the only module that talks to ESPN) → `awards.ts` (pure logic) → `leaderboard.ts` (season tally; there's no storage, so each run fetches Weeks 1..N again, and a failure here sends the recap without it) → `roast.ts` (Claude writes the roast from a fixed fact sheet; the agent pipeline is described in `generateRoast`'s JSDoc) → `format.ts` / `emailer.ts` (Resend).
 - `config.ts`: joins the committed `leagues.json` (non-secret) with the `LEAGUE_SECRETS_JSON` env var (ESPN cookies, keyed by league `id`).
 - `week.ts`: the week number comes from each league's `seasonWeek1Tuesday`; sends are limited to Weeks 1–14.
-- `guard.ts`: dedupe logic for the fallback schedule (see below).
 - `cookie-check.ts`: Monday check (`cookie-check.yml`) that ESPN still accepts each league's cookies. It sends one combined alert to `OWNER_ALERT_EMAIL`.
 - `SETUP.md`: how to onboard a friend's league. `FEATURE_IDEAS.md`: backlog.
 
@@ -16,12 +15,12 @@ Personal project. Every Tuesday it emails a recap of the past NFL week for each 
 - `npx tsx src/recap.ts --week N --dry-run`: real ESPN data and a real Claude call, but prints instead of emailing. It still needs every env var, including `RESEND_API_KEY` and `OWNER_ALERT_EMAIL`. Leave off `--dry-run` only when I ask, because it emails real people.
 
 ## Things the code won't tell you
-- **Production runs on GitHub Actions, not locally.** Late sends are explained in the comment at the top of `weekly-recap.yml`. Don't "fix" timing by editing the cron. First check `gh run list` for the 9am dispatch run (its `run-name` is set in the same file). If it's missing, the outside trigger didn't fire: ask me to check cron-job.org and its GitHub token, which expires.
+- **Production runs on GitHub Actions, not locally.** The only trigger is cron-job.org at 9am ET; there's deliberately no GitHub `schedule` (see the comment at the top of `weekly-recap.yml`). Don't add one back. First check `gh run list` for the 9am dispatch run (its `run-name` is set in the same file). If it's missing, the outside trigger didn't fire: ask me to check cron-job.org and its GitHub token, which expires.
 - **Secrets live in two places that don't sync.** Local `.env` is for dev only. CI uses GitHub repo secrets, which can't be read back; update them with `gh secret set`. If local works but CI fails (or the reverse), suspect secret drift or expired ESPN cookies (`espn_s2`/`SWID`) first.
 - **`LEAGUE_SECRETS_JSON` keys must match each league's `id` in `leagues.json`**, not its `displayName`. The cookies belong to an ESPN account, not a league, so leagues I'm in share the same cookies. A friend's league uses their cookies.
 - **Every league can have a different lineup** (kicker or not, number of FLEX slots, and so on). Lineup slots come from each league's ESPN settings at runtime (`lineupSlotsFromCounts` in `espn.ts`). ESPN labels FLEX as `RB/WR/TE`. Never hardcode a lineup shape or assume one league's format. Test lineup-sensitive awards (Sleepwalker, Bonehead) against several shapes.
 - **`ROAST_PIPELINE` (off | shadow | on) is a repo *variable*, not a secret**, so `gh variable set ROAST_PIPELINE --body on` flips it with no deploy. Unset means `shadow`: the single-call roast is sent and the pipeline's roast and trace only go to the Actions log. `off` is the instant rollback.
-- `keepalive.yml` pushes a monthly commit so GitHub doesn't disable the scheduled workflow. Those `chore: keepalive` commits are expected.
+- `keepalive.yml` pushes a monthly commit so GitHub doesn't disable the scheduled cookie check. Those `chore: keepalive` commits are expected.
 
 ## Working rules
 - Never commit or push without my explicit OK for that specific change. `main` is live, since the Tuesday run uses it.

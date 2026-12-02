@@ -2,7 +2,7 @@ name: Keepalive
 
 # GitHub auto-disables scheduled workflows after 60 days without repository
 # activity. This runs monthly and pushes a tiny commit, resetting that clock so
-# the weekly recap can't silently switch off mid-season.
+# the Monday cookie check can't silently switch off mid-season.
 
 on:
   schedule:

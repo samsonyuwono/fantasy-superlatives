@@ -96,7 +96,6 @@ leagues.json ─► for each league: ESPN box scores ─► awards.ts ─► Cla
   In CI it's a repo variable: `gh variable set ROAST_PIPELINE --body on`, or `off` to roll back.
 - `src/format.ts` / `src/emailer.ts`: build the plain-text body and send it via Resend.
 - `src/week.ts`: works out the week from each league's `seasonWeek1Tuesday` and enforces the Weeks 1–14 gate.
-- `src/guard.ts`: stops the fallback schedule from sending twice (see [the 9am trigger](#the-9am-et-trigger)).
 
 ## Setup
 
@@ -169,22 +168,22 @@ ESPN cookies expire from time to time. If a run fails on ESPN auth, refresh
 Monday during the season (`src/cookie-check.ts`). It asks ESPN for each league's settings and sends
 one email to `OWNER_ALERT_EMAIL` listing any league that failed. Run it by hand with
 `npx tsx src/cookie-check.ts --dry-run --force`, or `gh workflow run cookie-check.yml -f force=true`. `keepalive.yml` pushes a small monthly commit so
-GitHub doesn't disable the scheduled workflow after 60 days of inactivity.
+GitHub doesn't disable the scheduled cookie check after 60 days of inactivity.
 
 ### The 9am ET trigger
 
-GitHub's built-in scheduler routinely starts runs 4–6 hours late, so the on-time send comes from
-[cron-job.org](https://cron-job.org), which calls this workflow's dispatch API every Tuesday at
-**9:00 America/New_York** (DST handled). Dispatch runs start immediately. The workflow's own
-`schedule` (11am ET) is only a fallback: its guard step (`src/guard.ts`) skips it if a
-"Weekly recap (9am trigger)" run already happened that day, so nobody gets two emails. The script
-limits itself to Weeks 1–14, so both triggers can stay enabled year-round.
+The send comes from [cron-job.org](https://cron-job.org), which calls this workflow's dispatch API
+every Tuesday at **9:00 America/New_York** (DST handled). Dispatch runs start immediately. The
+workflow has no GitHub `schedule` of its own: GitHub's scheduler starts runs hours late, and once
+started one the next morning, which sent everyone a second copy. If the 9am trigger ever fails,
+cron-job.org emails you and you can send the recap by hand (below). The script limits itself to
+Weeks 1–14, so the trigger can stay enabled year-round.
 
 One-time setup:
 
 1. **GitHub token.** Go to github.com/settings/personal-access-tokens and create a fine-grained
    token with access to this repository only and the permission **Actions: Read and write**. Note
-   the expiry and renew it before then. If it lapses, the fallback still sends, just late.
+   the expiry and renew it before then. If it lapses, the recap doesn't send until you run it by hand.
 2. **cron-job.org job.** Custom schedule `0 9 * * 2`, time zone `America/New_York`:
    - `POST https://api.github.com/repos/<owner>/<repo>/actions/workflows/weekly-recap.yml/dispatches`
    - Headers: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`,
