@@ -2,15 +2,15 @@ import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { computeAwards } from './awards.js';
-import { EspnAccessError, httpStatus, leagueFetcher, type LeagueFetcher } from './espn.js';
-import { buildLeaderboard, type SeasonLeaderboard } from './leaderboard.js';
-import { generateRoast, parsePipelineMode, type PipelineMode } from './roast.js';
-import { formatEmailBody, formatSubject } from './format.js';
-import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from './emailer.js';
-import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, PRIMER_WEEKS, type PlayoffPicture } from './playoffs.js';
-import { completedWeek, isInSeason, LAST_WEEK } from './week.js';
-import { required, githubRunUrl, setGithubOutput } from './env.js';
+import { computeAwards } from '../scoring/awards.js';
+import { EspnAccessError, httpStatus, leagueFetcher, type LeagueFetcher } from '../espn/client.js';
+import { buildLeaderboard, type SeasonLeaderboard } from '../scoring/leaderboard.js';
+import { generateRoast, parsePipelineMode, type PipelineMode } from '../roast/roast.js';
+import { formatEmailBody, formatSubject } from '../email/format.js';
+import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from '../email/emailer.js';
+import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, PRIMER_WEEKS, type PlayoffPicture } from '../scoring/playoffs.js';
+import { completedWeek, isInSeason, LAST_WEEK } from '../week.js';
+import { required, githubRunUrl, setGithubOutput } from '../env.js';
 import {
   accountsToUpdate,
   parseLeaguesJson,
@@ -18,10 +18,10 @@ import {
   resolveEspnConfig,
   type LeagueConfig,
   type LeagueSecrets,
-} from './config.js';
+} from '../config.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPOSITORY_ROOT = join(__dirname, '..');
+const REPOSITORY_ROOT = join(__dirname, '..', '..');
 
 interface CommandLineOptions {
   week?: number;

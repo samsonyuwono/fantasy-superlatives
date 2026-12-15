@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildLeaderboard, describeWeeks } from '../src/leaderboard.js';
-import type { NormalizedMatchup, NormalizedPlayer, NormalizedTeam } from '../src/awards.js';
+import { buildLeaderboard, describeWeeks } from '../../src/scoring/leaderboard.js';
+import type { NormalizedMatchup, NormalizedPlayer, NormalizedTeam } from '../../src/scoring/awards.js';
 
 const player = (name: string, points: number, slot: string, eligibleSlots: string[]): NormalizedPlayer => ({
   name,

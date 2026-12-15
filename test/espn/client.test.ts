@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../src/espn.js';
+import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../../src/espn/client.js';
 
 const calls = vi.hoisted(() => ({
   boxscores: [] as number[],

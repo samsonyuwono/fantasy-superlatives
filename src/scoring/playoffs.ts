@@ -1,5 +1,5 @@
-import type { PlayoffRules } from './config.js';
-import type { EspnPlayoffSettings, Standings, StandingsTeam } from './espn.js';
+import type { PlayoffRules } from '../config.js';
+import type { EspnPlayoffSettings, Standings, StandingsTeam } from '../espn/client.js';
 
 /** How many recaps at the end of the regular season include the playoff primer. */
 export const PRIMER_WEEKS = 3;

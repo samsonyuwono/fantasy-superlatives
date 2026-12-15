@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { NINE_AM_RUN_TITLE, newYorkDate, shouldSkipFallback, type WorkflowRun } from '../src/guard.js';
+import { NINE_AM_RUN_TITLE, newYorkDate, shouldSkipFallback, type WorkflowRun } from '../../src/jobs/guard.js';
 
 const FALLBACK_AT_TUESDAY_3PM_EDT = new Date('2026-10-13T19:00:00Z');
 
@@ -51,7 +51,7 @@ describe('shouldSkipFallback', () => {
 
 describe('workflow wiring', () => {
   it('labels external runs with the exact title the guard looks for', () => {
-    const workflow = readFileSync(new URL('../.github/workflows/weekly-recap.yml', import.meta.url), 'utf8');
+    const workflow = readFileSync(new URL('../../.github/workflows/weekly-recap.yml', import.meta.url), 'utf8');
     expect(workflow).toContain(`'${NINE_AM_RUN_TITLE}'`);
     expect(workflow).toContain("inputs.source == 'external-9am'");
   });

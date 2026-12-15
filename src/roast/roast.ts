@@ -9,11 +9,11 @@ import {
   type MatchupOutcome,
   type MatchupResult,
   type WeekAwards,
-} from './awards.js';
+} from '../scoring/awards.js';
 import { callClaude, claudeAgents, ROAST_PROMPT, type Agents, type Revision } from './agents.js';
 import { verifyDraft } from './factcheck.js';
-import { describeWeeks, MIN_WINS_TO_LEAD, SEASON_AWARD_KEYS, type SeasonLeaderboard } from './leaderboard.js';
-import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from './playoffs.js';
+import { describeWeeks, MIN_WINS_TO_LEAD, SEASON_AWARD_KEYS, type SeasonLeaderboard } from '../scoring/leaderboard.js';
+import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from '../scoring/playoffs.js';
 
 export interface SeasonContext {
   leaderboard?: SeasonLeaderboard;

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { setGithubOutput } from './env.js';
+import { setGithubOutput } from '../env.js';
 
 /** Must match the `run-name` title in .github/workflows/weekly-recap.yml. */
 export const NINE_AM_RUN_TITLE = 'Weekly recap (9am trigger)';

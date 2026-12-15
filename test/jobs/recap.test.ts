@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cookieFixesFor, playoffPictureFor, summarize, type RecapResult } from '../src/recap.js';
-import type { LeagueFetcher, Standings } from '../src/espn.js';
-import type { LeagueConfig } from '../src/config.js';
+import { cookieFixesFor, playoffPictureFor, summarize, type RecapResult } from '../../src/jobs/recap.js';
+import type { LeagueFetcher, Standings } from '../../src/espn/client.js';
+import type { LeagueConfig } from '../../src/config.js';
 
 describe('summarize', () => {
   it('reports no failures and exit code 0 when everything sent or skipped', () => {

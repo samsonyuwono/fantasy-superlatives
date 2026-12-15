@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { verifyDraft } from '../src/factcheck.js';
+import { verifyDraft } from '../../src/roast/factcheck.js';
 
 const sheet = [
   'Week 5 fantasy football results.',

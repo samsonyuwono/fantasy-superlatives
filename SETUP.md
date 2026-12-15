@@ -43,6 +43,6 @@ from ESPN. Without `playoffs`, the primer shows standings only, with no clinch o
 scenarios. Divisions and multi-week matchups aren't supported. No workflow files, TypeScript, or other code ever
 need to change to add a league — only those two edits.
 
-The owner will do a dry run (`tsx src/recap.ts --dry-run --week N` against a past completed
+The owner will do a dry run (`tsx src/jobs/recap.ts --dry-run --week N` against a past completed
 season) to confirm your league's data comes through correctly before your first live Tuesday
 send.

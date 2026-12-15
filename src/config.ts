@@ -1,4 +1,4 @@
-import type { EspnConfig } from './espn.js';
+import type { EspnConfig } from './espn/client.js';
 
 export interface LeagueConfig {
   id: string;

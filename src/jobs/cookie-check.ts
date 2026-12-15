@@ -2,10 +2,10 @@ import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { checkLeagueAccess, EspnAccessError } from './espn.js';
-import { espnCheckAlertContent, sendEspnCheckAlert, type CheckFailure, type FailureKind, type SecretFixes } from './emailer.js';
-import { completedWeek, isInSeason } from './week.js';
-import { required, githubRunUrl, setGithubOutput } from './env.js';
+import { checkLeagueAccess, EspnAccessError } from '../espn/client.js';
+import { espnCheckAlertContent, sendEspnCheckAlert, type CheckFailure, type FailureKind, type SecretFixes } from '../email/emailer.js';
+import { completedWeek, isInSeason } from '../week.js';
+import { required, githubRunUrl, setGithubOutput } from '../env.js';
 import {
   accountsToUpdate,
   parseLeaguesJson,
@@ -13,10 +13,10 @@ import {
   resolveEspnConfig,
   type LeagueConfig,
   type LeagueSecrets,
-} from './config.js';
+} from '../config.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPOSITORY_ROOT = join(__dirname, '..');
+const REPOSITORY_ROOT = join(__dirname, '..', '..');
 
 /**
  * For the Monday check that ESPN still accepts each league's cookies before Tuesday's recap: the
