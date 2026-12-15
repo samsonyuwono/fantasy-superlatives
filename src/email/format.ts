@@ -2,7 +2,8 @@ import { AWARDS, NOBODY_BLUNDERED_REASON, slotLabel, wholePercent, type AwardKey
 import { describeWeeks, SEASON_AWARD_KEYS, type SeasonLeaderboard } from '../scoring/leaderboard.js';
 import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from '../scoring/playoffs.js';
 
-const oneDecimal = (points: number) => points.toFixed(1);
+/** Points to one decimal, as the emails print them. */
+export const oneDecimal = (points: number) => points.toFixed(1);
 
 /** The email subject, with the league name so several leagues' recaps are easy to tell apart. */
 export function formatSubject(week: number, leagueName: string): string {
@@ -11,7 +12,8 @@ export function formatSubject(week: number, leagueName: string): string {
 
 const awardLine = (key: AwardKey, detail: string) => `${AWARDS[key].emoji} ${AWARDS[key].name} — ${detail}`;
 
-const DIVIDER = '━━━━━━━━━━━━━━━━━━━━━━';
+/** The line above and below each section heading. */
+export const DIVIDER = '━━━━━━━━━━━━━━━━━━━━━━';
 
 /** The season leaderboard section: one line per award that has a leader, with ties listed together. */
 export function formatLeaderboard(leaderboard: SeasonLeaderboard): string[] {

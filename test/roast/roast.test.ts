@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, type Mocked } from 'vitest';
-import { factSheet, generateRoast, MAX_ATTEMPTS, parsePipelineMode, runPipeline, type RoastDependencies } from '../../src/roast/roast.js';
+import {
+  factSheet,
+  generateRoast,
+  MAX_ATTEMPTS,
+  parsePipelineMode,
+  runPipeline,
+  type RoastDependencies,
+} from '../../src/roast/roast.js';
 import type { Agents, Verdict } from '../../src/roast/agents.js';
 import { verifyDraft } from '../../src/roast/factcheck.js';
 import type { WeekAwards } from '../../src/scoring/awards.js';

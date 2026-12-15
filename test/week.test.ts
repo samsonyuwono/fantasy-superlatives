@@ -26,13 +26,23 @@ describe('completedWeek', () => {
 });
 
 describe('isInSeason', () => {
-  it('accepts weeks 1 through 14', () => {
+  it('accepts every NFL week, 1 through 18', () => {
     expect(isInSeason(1)).toBe(true);
     expect(isInSeason(14)).toBe(true);
+    expect(isInSeason(15)).toBe(true);
+    expect(isInSeason(18)).toBe(true);
   });
 
-  it('rejects weeks outside 1–14', () => {
+  it('rejects weeks outside 1–18', () => {
     expect(isInSeason(0)).toBe(false);
-    expect(isInSeason(15)).toBe(false);
+    expect(isInSeason(19)).toBe(false);
+  });
+});
+
+describe('completedWeek in the playoffs', () => {
+  it('is weeks 15, 16 and 17 on the three Tuesdays after week 14', () => {
+    expect(completedWeek(WEEK_1_RECAP_TUESDAY, new Date('2026-12-22T14:00:00Z'))).toBe(15);
+    expect(completedWeek(WEEK_1_RECAP_TUESDAY, new Date('2026-12-29T14:00:00Z'))).toBe(16);
+    expect(completedWeek(WEEK_1_RECAP_TUESDAY, new Date('2027-01-05T14:00:00Z'))).toBe(17);
   });
 });

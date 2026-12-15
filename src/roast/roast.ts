@@ -15,11 +15,6 @@ import { verifyDraft } from './factcheck.js';
 import { describeWeeks, MIN_WINS_TO_LEAD, SEASON_AWARD_KEYS, type SeasonLeaderboard } from '../scoring/leaderboard.js';
 import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from '../scoring/playoffs.js';
 
-export interface SeasonContext {
-  leaderboard?: SeasonLeaderboard;
-  playoffPicture?: PlayoffPicture;
-}
-
 export interface RoastOptions {
   apiKey: string;
   model: string;
@@ -27,12 +22,36 @@ export interface RoastOptions {
   league?: string;
 }
 
+export interface RoastDependencies {
+  agents: Agents;
+  legacy(sheet: string, systemPrompt?: string): Promise<string>;
+  log(message: string): void;
+}
+
+const CLAUDE_REQUEST_TIMEOUT_MILLISECONDS = 90_000;
+
+/** The real Claude calls for both roasts, with each request timing out after 90 seconds. */
+export function claudeDependencies(options: RoastOptions): RoastDependencies {
+  const client = new Anthropic({ apiKey: options.apiKey, timeout: CLAUDE_REQUEST_TIMEOUT_MILLISECONDS });
+  return {
+    agents: claudeAgents(client, options.model),
+    legacy: (sheet, systemPrompt = ROAST_PROMPT) => callClaude(client, options.model, { system: systemPrompt, user: sheet }),
+    log: (message) => console.info(message),
+  };
+}
+
+export interface SeasonContext {
+  leaderboard?: SeasonLeaderboard;
+  playoffPicture?: PlayoffPicture;
+}
+
 function allPlayText(record: AllPlayRecord): string {
   const base = `${record.beaten} of the other ${record.otherTeams} teams`;
   return record.tied > 0 ? `${base} and tied ${record.tied}` : base;
 }
 
-const formatPoints = (points: number) => points.toFixed(1);
+/** Points to one decimal, as every fact sheet writes them. */
+export const formatPoints = (points: number) => points.toFixed(1);
 
 interface Mistake {
   what: string;
@@ -220,23 +239,6 @@ function errorMessage(error: unknown): string {
 function quote(issues: string[]): string {
   const [first, ...rest] = issues;
   return rest.length > 0 ? `"${first}" +${rest.length} more` : `"${first}"`;
-}
-
-export interface RoastDependencies {
-  agents: Agents;
-  legacy(sheet: string): Promise<string>;
-  log(message: string): void;
-}
-
-const CLAUDE_REQUEST_TIMEOUT_MILLISECONDS = 90_000;
-
-function claudeDependencies(options: RoastOptions): RoastDependencies {
-  const client = new Anthropic({ apiKey: options.apiKey, timeout: CLAUDE_REQUEST_TIMEOUT_MILLISECONDS });
-  return {
-    agents: claudeAgents(client, options.model),
-    legacy: (sheet) => callClaude(client, options.model, { system: ROAST_PROMPT, user: sheet }),
-    log: (message) => console.info(message),
-  };
 }
 
 /**

@@ -20,7 +20,8 @@ const REPOSITORY_ROOT = join(__dirname, '..', '..');
 
 /**
  * For the Monday check that ESPN still accepts each league's cookies before Tuesday's recap: the
- * leagues with a Weeks 1–14 recap due on the coming Tuesday, or all of them with `force` (`--force`).
+ * leagues with a recap due on the coming Tuesday (Weeks 1–18, which covers every league's regular season and playoffs), or
+ * all of them with `force` (`--force`).
  */
 export function leaguesDueForCheck(leagues: LeagueConfig[], now: Date, force: boolean): LeagueConfig[] {
   if (force) return leagues;

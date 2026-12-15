@@ -1,6 +1,7 @@
 export interface NormalizedPlayer {
   name: string;
   points: number;
+  projectedPoints?: number;
   slot: string;
   eligibleSlots: string[];
 }
@@ -9,6 +10,7 @@ export interface NormalizedTeam {
   teamId: number;
   name: string;
   score: number;
+  projectedScore?: number;
   players: NormalizedPlayer[];
   lineupSlots?: string[];
 }
@@ -120,7 +122,9 @@ export function slotLabel(slot: string): string {
 }
 
 const isStarter = (player: NormalizedPlayer): boolean => player.slot !== BENCH && player.slot !== IR;
-const startersOf = (team: NormalizedTeam): NormalizedPlayer[] => team.players.filter(isStarter);
+
+/** The players a team started this week: everyone not on the bench or IR. */
+export const startersOf = (team: NormalizedTeam): NormalizedPlayer[] => team.players.filter(isStarter);
 const benchOf = (team: NormalizedTeam): NormalizedPlayer[] => team.players.filter((player) => player.slot === BENCH);
 
 const allTeams = (matchups: NormalizedMatchup[]): NormalizedTeam[] =>
@@ -199,28 +203,41 @@ function computeSleepwalker(teams: NormalizedTeam[]): Sleepwalker {
   return mostPointsLeft!;
 }
 
-function computeBonehead(teams: NormalizedTeam[]): WeekAwards['bonehead'] {
-  let worstSwap: WeekAwards['bonehead'] | null = null;
-  for (const team of teams) {
-    for (const starter of startersOf(team)) {
-      for (const benched of benchOf(team)) {
-        if (!benched.eligibleSlots.includes(starter.slot)) continue;
-        const regret = benched.points - starter.points;
-        if (regret <= 0) continue;
-        if (!worstSwap || regret > worstSwap.regret) {
-          worstSwap = {
-            team: team.name,
-            teamId: team.teamId,
-            benched: benched.name,
-            benchedPoints: benched.points,
-            started: starter.name,
-            startedPoints: starter.points,
-            slot: starter.slot,
-            regret,
-          };
-        }
+export type StartSitSwap = Required<Omit<WeekAwards['bonehead'], 'matchup'>>;
+
+/**
+ * The one start/sit swap that would have gained `team` the most: a bench player who outscored a
+ * starter in a slot he was eligible for. Undefined when no such swap would have helped.
+ */
+export function worstStartSit(team: NormalizedTeam): StartSitSwap | undefined {
+  let worstSwap: StartSitSwap | undefined;
+  for (const starter of startersOf(team)) {
+    for (const benched of benchOf(team)) {
+      if (!benched.eligibleSlots.includes(starter.slot)) continue;
+      const regret = benched.points - starter.points;
+      if (regret <= 0) continue;
+      if (!worstSwap || regret > worstSwap.regret) {
+        worstSwap = {
+          team: team.name,
+          teamId: team.teamId,
+          benched: benched.name,
+          benchedPoints: benched.points,
+          started: starter.name,
+          startedPoints: starter.points,
+          slot: starter.slot,
+          regret,
+        };
       }
     }
+  }
+  return worstSwap;
+}
+
+function computeBonehead(teams: NormalizedTeam[]): WeekAwards['bonehead'] {
+  let worstSwap: StartSitSwap | undefined;
+  for (const team of teams) {
+    const swap = worstStartSit(team);
+    if (swap && (!worstSwap || swap.regret > worstSwap.regret)) worstSwap = swap;
   }
   return worstSwap ?? nobodyBlundered();
 }
@@ -294,7 +311,11 @@ function computeLuck(
 
 const roundedToHundredths = (points: number) => Math.round(points * 100) / 100;
 
-function decidedResults(matchups: NormalizedMatchup[], viewpoint: 'winner' | 'loser'): CloseOrLopsidedResult[] {
+/**
+ * Every matchup that wasn't a tie, seen from the winner's or the loser's side, with the margin
+ * rounded to hundredths.
+ */
+export function decidedResults(matchups: NormalizedMatchup[], viewpoint: 'winner' | 'loser'): CloseOrLopsidedResult[] {
   const results: CloseOrLopsidedResult[] = [];
   for (const matchup of matchups) {
     if (matchup.home.score === matchup.away.score) continue;

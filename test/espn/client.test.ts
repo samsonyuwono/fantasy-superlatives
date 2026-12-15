@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { teamName, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../../src/espn/client.js';
+import { teamName, projectedPointsFrom, shouldSetCookies, lineupSlotsFromCounts, mapInBatches, withRetry, leagueFetcher, checkLeagueAccess, httpStatus, EspnAccessError, espnPlayoffSettings } from '../../src/espn/client.js';
 
 const calls = vi.hoisted(() => ({
   boxscores: [] as number[],
@@ -33,7 +33,26 @@ vi.mock('espn-fantasy-football-api/node', () => ({
       }
       async getBoxscoreForWeek({ scoringPeriodId }: { scoringPeriodId: number }) {
         calls.boxscores.push(scoringPeriodId);
-        return [{ homeTeamId: 1, awayTeamId: 2, homeScore: 10, awayScore: 20, homeRoster: [], awayRoster: [] }];
+        return [
+          {
+            homeTeamId: 1,
+            awayTeamId: 2,
+            homeScore: 10,
+            awayScore: 20,
+            homeProjectedScore: 112.5,
+            awayProjectedScore: 0,
+            homeRoster: [
+              {
+                fullName: 'Josh Allen',
+                totalPoints: 10,
+                projectedPointBreakdown: { passingYards: 10.5, passingTouchdowns: 8, usesPoints: true },
+                rosteredPosition: 'QB',
+                eligiblePositions: ['QB'],
+              },
+            ],
+            awayRoster: [{ fullName: 'Backup', totalPoints: 0, rosteredPosition: 'Bench', eligiblePositions: ['QB'] }],
+          },
+        ];
       }
     },
   },
@@ -139,7 +158,7 @@ describe('leagueFetcher', () => {
     const fetcher = leagueFetcher({ leagueId: 1, seasonYear: 2026 });
 
     const current = await fetcher.week(4);
-    const earlier = await fetcher.earlierWeeks([1, 2, 3]);
+    const earlier = await fetcher.weeksWithoutNames([1, 2, 3]);
 
     expect(calls.boxscores.sort()).toEqual([1, 2, 3, 4]);
     expect(calls.teams).toEqual([4]);
@@ -147,6 +166,30 @@ describe('leagueFetcher', () => {
     expect(earlier.map((earlierWeek) => earlierWeek.week)).toEqual([1, 2, 3]);
     expect(earlier[0]!.matchups[0]!.home.name).toBe('Team 1');
     expect(earlier[0]!.matchups[0]!.home.lineupSlots).toEqual(['QB']);
+  });
+
+  it('carries each player\'s projection and the team projected score, treating a 0 team projection as none', async () => {
+    const { matchups } = await leagueFetcher({ leagueId: 1, seasonYear: 2026 }).week(4);
+
+    expect(matchups[0]!.home.projectedScore).toBe(112.5);
+    expect(matchups[0]!.home.players[0]!.projectedPoints).toBe(18.5);
+    expect(matchups[0]!.away.projectedScore).toBeUndefined();
+    expect(matchups[0]!.away.players[0]!.projectedPoints).toBeUndefined();
+  });
+});
+
+describe('projectedPointsFrom', () => {
+  it('adds up the numeric stats in the breakdown', () => {
+    expect(projectedPointsFrom({ rushingYards: 6.2, receivingYards: 4, usesPoints: true })).toBeCloseTo(10.2);
+  });
+
+  it('is undefined when ESPN sent no projection', () => {
+    expect(projectedPointsFrom(undefined)).toBeUndefined();
+    expect(projectedPointsFrom({ usesPoints: true })).toBeUndefined();
+  });
+
+  it('keeps a projection of zero', () => {
+    expect(projectedPointsFrom({ rushingYards: 0 })).toBe(0);
   });
 });
 

@@ -4,12 +4,23 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { computeAwards } from '../scoring/awards.js';
 import { EspnAccessError, httpStatus, leagueFetcher, type LeagueFetcher } from '../espn/client.js';
-import { buildLeaderboard, type SeasonLeaderboard } from '../scoring/leaderboard.js';
-import { generateRoast, parsePipelineMode, type PipelineMode } from '../roast/roast.js';
+import { buildLeaderboard } from '../scoring/leaderboard.js';
+import { generateRoast, parsePipelineMode, type PipelineMode, type RoastOptions } from '../roast/roast.js';
+import { generatePlayoffRoast } from '../roast/playoff-roast.js';
 import { formatEmailBody, formatSubject } from '../email/format.js';
+import { formatPlayoffEmailBody, formatPlayoffSubject } from '../email/playoff-format.js';
 import { sendRecap, sendFailureAlert, sendSectionSkippedAlert, type SecretFixes } from '../email/emailer.js';
-import { isPrimerWeek, playoffFormatFor, buildPlayoffPicture, PRIMER_WEEKS, type PlayoffPicture } from '../scoring/playoffs.js';
-import { completedWeek, isInSeason, LAST_WEEK } from '../week.js';
+import {
+  isPrimerWeek,
+  playoffFormatFor,
+  buildPlayoffPicture,
+  playoffRounds,
+  PRIMER_WEEKS,
+  type PlayoffFormat,
+  type PlayoffPicture,
+} from '../scoring/playoffs.js';
+import { buildPlayoffWeek, isPastPlayoffs, seedTeams } from '../scoring/bracket.js';
+import { completedWeek, isInSeason, LAST_PLAYOFF_WEEK, LAST_WEEK } from '../week.js';
 import { required, githubRunUrl, setGithubOutput } from '../env.js';
 import {
   accountsToUpdate,
@@ -98,6 +109,124 @@ function loadSharedConfig(): SharedConfig {
   };
 }
 
+interface Recap {
+  subject: string;
+  body: string;
+  skippedSections: SkippedSection[];
+}
+
+async function withoutSectionIfItFails<T>(
+  section: string,
+  league: LeagueConfig,
+  skippedSections: SkippedSection[],
+  load: () => Promise<T>,
+): Promise<T | undefined> {
+  try {
+    return await load();
+  } catch (caught) {
+    const error = asError(caught);
+    skippedSections.push({ section, error });
+    console.warn(`[${league.displayName}] Sending without the ${section}:`, error.message);
+    return undefined;
+  }
+}
+
+const roastOptionsFor = (sharedConfig: SharedConfig, league: LeagueConfig): RoastOptions => ({
+  apiKey: sharedConfig.anthropicApiKey,
+  model: sharedConfig.anthropicModel,
+  pipeline: sharedConfig.roastPipeline,
+  league: league.displayName,
+});
+
+function throwIfNotPlayedYet(scores: number[], week: number, league: LeagueConfig): void {
+  if (scores.every((score) => score === 0)) {
+    throw new Error(
+      `Week ${week} of season ${league.seasonYear} has no scores yet (every team is 0.0). ` +
+        `This usually means that season/week hasn't been played. To test now, point this league ` +
+        `at a completed season (e.g. 2025) in leagues.json.`,
+    );
+  }
+}
+
+/**
+ * The league's playoff format when `week` comes after its regular season, by ESPN's settings, or
+ * undefined for a regular-season week. Without ESPN's settings, Weeks 1–14 are taken to be regular
+ * season, so a failed settings request only warns there; a later week throws, since it could be
+ * either a playoff week or part of a longer regular season.
+ */
+export async function playoffFormatAfterRegularSeason(espnFetcher: LeagueFetcher, league: LeagueConfig, week: number): Promise<PlayoffFormat | undefined> {
+  const isUsuallyRegularSeason = week <= LAST_WEEK;
+  const espnSettings = await espnFetcher.playoffSettings().catch((error: unknown) => {
+    if (!isUsuallyRegularSeason) throw error;
+    console.warn(`[${league.displayName}] Couldn't load ESPN's playoff settings, so treating Week ${week} as a regular-season week:`, asError(error).message);
+    return undefined;
+  });
+  if (!espnSettings && isUsuallyRegularSeason) return undefined;
+  if (!espnSettings) throw new Error(`ESPN sent no playoff settings, so there's no telling whether Week ${week} is a playoff week.`);
+  const format = playoffFormatFor(espnSettings, league.playoffs);
+  return week > format.regularSeasonLength ? format : undefined;
+}
+
+async function buildRegularSeasonRecap(espnFetcher: LeagueFetcher, league: LeagueConfig, week: number, sharedConfig: SharedConfig): Promise<Recap> {
+  const { matchups } = await espnFetcher.week(week);
+  if (matchups.length === 0) {
+    throw new Error(`No matchups returned for Week ${week} — check the league ID, season, and cookies.`);
+  }
+  console.info(`[${league.displayName}] Fetched ${matchups.length} matchups for Week ${week} of ${league.seasonYear}.`);
+  throwIfNotPlayedYet(matchups.flatMap((matchup) => [matchup.home.score, matchup.away.score]), week, league);
+
+  const awards = computeAwards(matchups, week);
+
+  const skippedSections: SkippedSection[] = [];
+  const leaderboard =
+    week > 1
+      ? await withoutSectionIfItFails('season leaderboard', league, skippedSections, async () => {
+          const earlierWeekNumbers = Array.from({ length: week - 1 }, (_, i) => i + 1);
+          const earlierWeeks = await espnFetcher.weeksWithoutNames(earlierWeekNumbers);
+          return buildLeaderboard([...earlierWeeks, { week, matchups }]);
+        })
+      : undefined;
+  const playoffPicture = await withoutSectionIfItFails('playoff primer', league, skippedSections, () => playoffPictureFor(espnFetcher, league, week));
+
+  const roast = await generateRoast(awards, roastOptionsFor(sharedConfig, league), { leaderboard, playoffPicture });
+  return {
+    subject: formatSubject(week, league.displayName),
+    body: formatEmailBody(awards, roast, leaderboard, playoffPicture),
+    skippedSections,
+  };
+}
+
+async function buildPlayoffRecap(
+  espnFetcher: LeagueFetcher,
+  league: LeagueConfig,
+  week: number,
+  format: PlayoffFormat,
+  sharedConfig: SharedConfig,
+): Promise<Recap> {
+  const playoffWeekNumbers = Array.from({ length: week - format.regularSeasonLength }, (_, i) => format.regularSeasonLength + 1 + i);
+  const [standings, playoffWeeks] = await Promise.all([
+    espnFetcher.standings(format.regularSeasonLength, format.regularSeasonLength),
+    espnFetcher.weeksWithoutNames(playoffWeekNumbers),
+  ]);
+
+  const skippedSections: SkippedSection[] = [];
+  const nextWeek =
+    week < format.regularSeasonLength + playoffRounds(format)
+      ? await withoutSectionIfItFails('next-round preview', league, skippedSections, async () => (await espnFetcher.weeksWithoutNames([week + 1]))[0])
+      : undefined;
+
+  const playoffWeek = buildPlayoffWeek({ week, format, seededTeams: seedTeams(standings.teams, format.rules), playoffWeeks, nextWeek });
+  throwIfNotPlayedYet(playoffWeek.games.flatMap((game) => [game.advanced.score, game.eliminated.score]), week, league);
+  console.info(`[${league.displayName}] Found ${playoffWeek.games.length} winners-bracket games in Week ${week} of ${league.seasonYear}.`);
+
+  const roast = await generatePlayoffRoast(playoffWeek, league.seasonYear, roastOptionsFor(sharedConfig, league));
+  return {
+    subject: formatPlayoffSubject(playoffWeek, league.displayName),
+    body: formatPlayoffEmailBody(playoffWeek, roast, league.seasonYear),
+    skippedSections,
+  };
+}
+
 async function runLeagueRecap(
   league: LeagueConfig,
   secrets: Record<string, LeagueSecrets>,
@@ -109,65 +238,21 @@ async function runLeagueRecap(
     const week = options.week ?? completedWeek(league.seasonWeek1Tuesday, new Date());
 
     if (!isWeekForced && !isInSeason(week)) {
-      console.info(`[${league.displayName}] Week ${week} is outside the regular season (Weeks 1–14). Nothing to send.`);
+      console.info(`[${league.displayName}] Week ${week} is outside the season and playoffs (Weeks 1–${LAST_PLAYOFF_WEEK}). Nothing to send.`);
       return { leagueId: league.id, status: 'skipped' };
     }
 
-    console.info(`[${league.displayName}] Building the Week ${week} recap...`);
     const espnFetcher = leagueFetcher(resolveEspnConfig(league, secrets));
-    const { matchups } = await espnFetcher.week(week);
-    if (matchups.length === 0) {
-      throw new Error(`No matchups returned for Week ${week} — check the league ID, season, and cookies.`);
-    }
-    console.info(`[${league.displayName}] Fetched ${matchups.length} matchups for Week ${week} of ${league.seasonYear}.`);
-
-    const teams = matchups.flatMap((matchup) => [matchup.home, matchup.away]);
-    if (teams.every((team) => team.score === 0)) {
-      throw new Error(
-        `Week ${week} of season ${league.seasonYear} has no scores yet (every team is 0.0). ` +
-          `This usually means that season/week hasn't been played. To test now, point this league ` +
-          `at a completed season (e.g. 2025) in leagues.json.`,
-      );
+    const playoffFormat = await playoffFormatAfterRegularSeason(espnFetcher, league, week);
+    if (playoffFormat && isPastPlayoffs(week, playoffFormat)) {
+      console.info(`[${league.displayName}] The playoffs are over by Week ${week}. Nothing to send.`);
+      return { leagueId: league.id, status: 'skipped' };
     }
 
-    const awards = computeAwards(matchups, week);
-
-    const skippedSections: SkippedSection[] = [];
-    let leaderboard: SeasonLeaderboard | undefined;
-    if (week > 1 && isInSeason(week)) {
-      try {
-        const earlierWeekNumbers = Array.from({ length: week - 1 }, (_, i) => i + 1);
-        const earlierWeeks = await espnFetcher.earlierWeeks(earlierWeekNumbers);
-        leaderboard = buildLeaderboard([...earlierWeeks, { week, matchups }]);
-      } catch (caught) {
-        const error = asError(caught);
-        skippedSections.push({ section: 'season leaderboard', error });
-        console.warn(`[${league.displayName}] Sending without the season leaderboard:`, error.message);
-      }
-    }
-
-    let playoffPicture: PlayoffPicture | undefined;
-    try {
-      playoffPicture = await playoffPictureFor(espnFetcher, league, week);
-    } catch (caught) {
-      const error = asError(caught);
-      skippedSections.push({ section: 'playoff primer', error });
-      console.warn(`[${league.displayName}] Sending without the playoff primer:`, error.message);
-    }
-
-    const roast = await generateRoast(
-      awards,
-      {
-        apiKey: sharedConfig.anthropicApiKey,
-        model: sharedConfig.anthropicModel,
-        pipeline: sharedConfig.roastPipeline,
-        league: league.displayName,
-      },
-      { leaderboard, playoffPicture },
-    );
-
-    const subject = formatSubject(week, league.displayName);
-    const body = formatEmailBody(awards, roast, leaderboard, playoffPicture);
+    console.info(`[${league.displayName}] Building the Week ${week} ${playoffFormat ? 'playoff ' : ''}recap...`);
+    const { subject, body, skippedSections } = playoffFormat
+      ? await buildPlayoffRecap(espnFetcher, league, week, playoffFormat, sharedConfig)
+      : await buildRegularSeasonRecap(espnFetcher, league, week, sharedConfig);
 
     if (options.dryRun) {
       console.info(`\n--- DRY RUN: ${league.displayName} (not sending) ---`);
