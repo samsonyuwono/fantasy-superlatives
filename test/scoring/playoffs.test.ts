@@ -11,9 +11,9 @@ import {
   type PlayoffPicture,
   type PrimerTeam,
   type RaceStatus,
-} from '../src/playoffs.js';
-import type { ScheduledMatchup, Standings, StandingsTeam } from '../src/espn.js';
-import type { PlayoffRules } from '../src/config.js';
+} from '../../src/scoring/playoffs.js';
+import type { ScheduledMatchup, Standings, StandingsTeam } from '../../src/espn/client.js';
+import type { PlayoffRules } from '../../src/config.js';
 
 function team(teamId: number, name: string, wins: number, losses: number, pointsFor: number, seed?: number, ties = 0): StandingsTeam {
   return { teamId, name, wins, losses, ties, pointsFor, seed };

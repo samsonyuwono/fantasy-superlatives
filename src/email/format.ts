@@ -1,6 +1,6 @@
-import { AWARDS, NOBODY_BLUNDERED_REASON, slotLabel, wholePercent, type AwardKey, type WeekAwards } from './awards.js';
-import { describeWeeks, SEASON_AWARD_KEYS, type SeasonLeaderboard } from './leaderboard.js';
-import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from './playoffs.js';
+import { AWARDS, NOBODY_BLUNDERED_REASON, slotLabel, wholePercent, type AwardKey, type WeekAwards } from '../scoring/awards.js';
+import { describeWeeks, SEASON_AWARD_KEYS, type SeasonLeaderboard } from '../scoring/leaderboard.js';
+import { describePlayoffStatus, describePointsCutLine, describeRace, recordText, type PlayoffPicture } from '../scoring/playoffs.js';
 
 const oneDecimal = (points: number) => points.toFixed(1);
 

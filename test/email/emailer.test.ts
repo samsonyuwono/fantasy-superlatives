@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { failureAlertContent } from '../src/emailer.js';
+import { failureAlertContent } from '../../src/email/emailer.js';
 
 const main = { id: 'main', displayName: 'Main League' };
 

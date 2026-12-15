@@ -1,4 +1,4 @@
-import { AWARDS } from './awards.js';
+import { AWARDS } from '../scoring/awards.js';
 
 const AWARD_NAMES = Object.values(AWARDS)
   .filter((award) => award.requiredInRoast)

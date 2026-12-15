@@ -42,10 +42,10 @@ jobs:
 
       - run: npm ci
 
-      # On the fallback schedule, skip if today's 9am-triggered run already happened (see src/guard.ts).
+      # On the fallback schedule, skip if today's 9am-triggered run already happened (see src/jobs/guard.ts).
       # Manual dispatches always proceed.
       - id: guard
-        run: npx tsx src/guard.ts
+        run: npx tsx src/jobs/guard.ts
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -55,9 +55,9 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         run: |
           if [ -n "${{ inputs.week }}" ]; then
-            npx tsx src/recap.ts --week "${{ inputs.week }}"
+            npx tsx src/jobs/recap.ts --week "${{ inputs.week }}"
           else
-            npx tsx src/recap.ts
+            npx tsx src/jobs/recap.ts
           fi
         env:
           LEAGUE_SECRETS_JSON: ${{ secrets.LEAGUE_SECRETS_JSON }}

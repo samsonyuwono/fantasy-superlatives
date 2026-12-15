@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { leaguesDueForCheck, classifyFailure } from '../src/cookie-check.js';
-import { espnCheckAlertContent, type CheckFailure } from '../src/emailer.js';
-import { EspnAccessError } from '../src/espn.js';
-import type { LeagueConfig } from '../src/config.js';
+import { leaguesDueForCheck, classifyFailure } from '../../src/jobs/cookie-check.js';
+import { espnCheckAlertContent, type CheckFailure } from '../../src/email/emailer.js';
+import { EspnAccessError } from '../../src/espn/client.js';
+import type { LeagueConfig } from '../../src/config.js';
 
 const league = (id: string, seasonWeek1Tuesday: string): LeagueConfig => ({
   id,

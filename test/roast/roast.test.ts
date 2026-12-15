@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, type Mocked } from 'vitest';
-import { factSheet, generateRoast, MAX_ATTEMPTS, parsePipelineMode, runPipeline, type RoastDependencies } from '../src/roast.js';
-import type { Agents, Verdict } from '../src/agents.js';
-import { verifyDraft } from '../src/factcheck.js';
-import type { WeekAwards } from '../src/awards.js';
-import type { SeasonLeaderboard } from '../src/leaderboard.js';
-import { fourTeamRace } from './playoff-picture.fixture.js';
+import { factSheet, generateRoast, MAX_ATTEMPTS, parsePipelineMode, runPipeline, type RoastDependencies } from '../../src/roast/roast.js';
+import type { Agents, Verdict } from '../../src/roast/agents.js';
+import { verifyDraft } from '../../src/roast/factcheck.js';
+import type { WeekAwards } from '../../src/scoring/awards.js';
+import type { SeasonLeaderboard } from '../../src/scoring/leaderboard.js';
+import { fourTeamRace } from '../playoff-picture.fixture.js';
 
 const awards: WeekAwards = {
   week: 5,

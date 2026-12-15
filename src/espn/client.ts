@@ -1,5 +1,5 @@
 import espn from 'espn-fantasy-football-api/node';
-import type { NormalizedMatchup, NormalizedPlayer, NormalizedTeam } from './awards.js';
+import type { NormalizedMatchup, NormalizedPlayer, NormalizedTeam } from '../scoring/awards.js';
 
 interface RawPlayer {
   fullName?: string;

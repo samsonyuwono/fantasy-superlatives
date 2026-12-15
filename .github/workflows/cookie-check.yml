@@ -2,7 +2,7 @@ name: ESPN Cookie Check
 
 # Every Monday, confirm ESPN still accepts each league's cookies so an expiry is caught a day
 # before Tuesday's recap. GitHub's cron can start hours late, which is fine for a day-ahead warning.
-# The script only checks leagues with a Weeks 1–14 recap due the next day (see src/cookie-check.ts).
+# The script only checks leagues with a Weeks 1–14 recap due the next day (see src/jobs/cookie-check.ts).
 on:
   schedule:
     - cron: '0 12 * * 1'
@@ -35,9 +35,9 @@ jobs:
         name: Check ESPN access for each league
         run: |
           if [ "${{ inputs.force }}" = "true" ]; then
-            npx tsx src/cookie-check.ts --force
+            npx tsx src/jobs/cookie-check.ts --force
           else
-            npx tsx src/cookie-check.ts
+            npx tsx src/jobs/cookie-check.ts
           fi
         env:
           LEAGUE_SECRETS_JSON: ${{ secrets.LEAGUE_SECRETS_JSON }}

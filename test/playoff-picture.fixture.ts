@@ -1,4 +1,4 @@
-import { playoffFormatFor, buildPlayoffPicture, type PlayoffPicture } from '../src/playoffs.js';
+import { playoffFormatFor, buildPlayoffPicture, type PlayoffPicture } from '../src/scoring/playoffs.js';
 
 export const fourTeamRace: PlayoffPicture = buildPlayoffPicture(
   {

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { formatEmailBody, formatLeaderboard, formatPlayoffPrimer, formatSubject } from '../src/format.js';
-import { fourTeamRace } from './playoff-picture.fixture.js';
-import type { WeekAwards } from '../src/awards.js';
-import type { SeasonLeaderboard } from '../src/leaderboard.js';
+import { formatEmailBody, formatLeaderboard, formatPlayoffPrimer, formatSubject } from '../../src/email/format.js';
+import { fourTeamRace } from '../playoff-picture.fixture.js';
+import type { WeekAwards } from '../../src/scoring/awards.js';
+import type { SeasonLeaderboard } from '../../src/scoring/leaderboard.js';
 
 describe('formatSubject', () => {
   it('includes the league name so multiple leagues to one inbox are distinguishable', () => {

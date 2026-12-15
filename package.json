@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Weekly ESPN fantasy football superlatives agent — emails a punchy roast every Tuesday.",
   "scripts": {
-    "recap": "tsx src/recap.ts",
-    "cookie-check": "tsx src/cookie-check.ts",
+    "recap": "tsx src/jobs/recap.ts",
+    "cookie-check": "tsx src/jobs/cookie-check.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
