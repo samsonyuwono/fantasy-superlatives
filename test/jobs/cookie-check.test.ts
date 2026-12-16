@@ -26,8 +26,13 @@ describe('leaguesDueForCheck', () => {
     expect(leaguesDueForCheck(leagues, monday('2026-12-14'), false)).toEqual(leagues);
   });
 
-  it('skips the Monday before Week 15, which has no recap', () => {
-    expect(leaguesDueForCheck(leagues, monday('2026-12-21'), false)).toEqual([]);
+  it('checks on the Mondays before the playoff recaps, up to Week 18', () => {
+    expect(leaguesDueForCheck(leagues, monday('2026-12-21'), false)).toEqual(leagues);
+    expect(leaguesDueForCheck(leagues, monday('2027-01-11'), false)).toEqual(leagues);
+  });
+
+  it('skips the Monday before Week 19, which has no recap', () => {
+    expect(leaguesDueForCheck(leagues, monday('2027-01-18'), false)).toEqual([]);
   });
 
   it('skips the preseason', () => {

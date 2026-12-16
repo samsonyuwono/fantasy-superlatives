@@ -6,14 +6,14 @@ on:
   # The on-time 9am ET send comes from cron-job.org calling this workflow's dispatch API
   # (with source=external-9am) — GitHub's own scheduler routinely starts runs 4–6 hours late.
   # This schedule is only a fallback in case that external trigger didn't fire; the guard step
-  # below skips it when the 9am run already happened. The script itself gates to Weeks 1–14.
+  # below skips it when the 9am run already happened. The script itself gates to Weeks 1–18 (regular season and playoffs).
   schedule:
     - cron: '0 11 * * 2'
       timezone: 'America/New_York'
   workflow_dispatch:
     inputs:
       week:
-        description: 'Optional: force a specific NFL week (bypasses the Weeks 1–14 gate)'
+        description: 'Optional: force a specific NFL week (bypasses the Weeks 1–18 gate)'
         required: false
         type: string
       source:

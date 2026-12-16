@@ -4,6 +4,7 @@ import type { NormalizedMatchup, NormalizedPlayer, NormalizedTeam } from '../sco
 interface RawPlayer {
   fullName?: string;
   totalPoints?: number;
+  projectedPointBreakdown?: Record<string, unknown>;
   rosteredPosition?: string;
   eligiblePositions?: string[];
 }
@@ -13,6 +14,8 @@ interface RawBoxscore {
   awayTeamId?: number;
   homeScore?: number;
   awayScore?: number;
+  homeProjectedScore?: number;
+  awayProjectedScore?: number;
   homeRoster?: RawPlayer[];
   awayRoster?: RawPlayer[];
 }
@@ -129,27 +132,39 @@ function standingsTeam(team: RawTeam & { id: number }): StandingsTeam {
   };
 }
 
+/**
+ * A player's ESPN projection for the week, added up from the per-stat breakdown the library parses,
+ * or undefined when ESPN sent none.
+ */
+export function projectedPointsFrom(breakdown: Record<string, unknown> | undefined): number | undefined {
+  const points = Object.values(breakdown ?? {}).filter((value): value is number => typeof value === 'number');
+  return points.length > 0 ? points.reduce((sum, value) => sum + value, 0) : undefined;
+}
+
 function normalizePlayer(rawPlayer: RawPlayer): NormalizedPlayer {
   return {
     name: rawPlayer.fullName ?? 'Unknown Player',
     points: typeof rawPlayer.totalPoints === 'number' ? rawPlayer.totalPoints : 0,
+    projectedPoints: projectedPointsFrom(rawPlayer.projectedPointBreakdown),
     slot: rawPlayer.rosteredPosition ?? 'Bench',
     eligibleSlots: Array.isArray(rawPlayer.eligiblePositions) ? rawPlayer.eligiblePositions : [],
   };
 }
 
-function normalizeTeam(
-  teamId: number,
-  score: number | undefined,
-  roster: RawPlayer[] | undefined,
-  nameById: Map<number, string>,
-  lineupSlots: string[] | undefined,
-): NormalizedTeam {
+interface RawSide {
+  teamId: number;
+  score?: number;
+  projectedScore?: number;
+  roster?: RawPlayer[];
+}
+
+function normalizeTeam(side: RawSide, nameById: Map<number, string>, lineupSlots: string[] | undefined): NormalizedTeam {
   return {
-    teamId,
-    name: nameById.get(teamId) ?? `Team ${teamId}`,
-    score: typeof score === 'number' ? score : 0,
-    players: (roster ?? []).map(normalizePlayer),
+    teamId: side.teamId,
+    name: nameById.get(side.teamId) ?? `Team ${side.teamId}`,
+    score: typeof side.score === 'number' ? side.score : 0,
+    projectedScore: typeof side.projectedScore === 'number' && side.projectedScore > 0 ? side.projectedScore : undefined,
+    players: (side.roster ?? []).map(normalizePlayer),
     lineupSlots,
   };
 }
@@ -193,14 +208,22 @@ async function fetchWeekWith(
       boxScore?.homeTeamId != null && boxScore?.awayTeamId != null,
     )
     .map((boxScore) => ({
-      home: normalizeTeam(boxScore.homeTeamId, boxScore.homeScore, boxScore.homeRoster, nameById, lineupSlots),
-      away: normalizeTeam(boxScore.awayTeamId, boxScore.awayScore, boxScore.awayRoster, nameById, lineupSlots),
+      home: normalizeTeam(
+        { teamId: boxScore.homeTeamId, score: boxScore.homeScore, projectedScore: boxScore.homeProjectedScore, roster: boxScore.homeRoster },
+        nameById,
+        lineupSlots,
+      ),
+      away: normalizeTeam(
+        { teamId: boxScore.awayTeamId, score: boxScore.awayScore, projectedScore: boxScore.awayProjectedScore, roster: boxScore.awayRoster },
+        nameById,
+        lineupSlots,
+      ),
     }));
 
   return { matchups };
 }
 
-const EARLIER_WEEKS_FETCHED_AT_ONCE = 6;
+const WEEKS_FETCHED_AT_ONCE = 6;
 const RETRY_DELAY_MILLISECONDS = 1000;
 
 /** Run `operation`, and if it fails, wait and try once more. */
@@ -288,7 +311,7 @@ export async function checkLeagueAccess(config: EspnConfig): Promise<void> {
 
 export interface LeagueFetcher {
   week(week: number): Promise<WeekData>;
-  earlierWeeks(weeks: number[]): Promise<(WeekData & { week: number })[]>;
+  weeksWithoutNames(weeks: number[]): Promise<(WeekData & { week: number })[]>;
   playoffSettings(): Promise<EspnPlayoffSettings | undefined>;
   standings(week: number, regularSeasonLength: number): Promise<Standings>;
 }
@@ -303,7 +326,7 @@ async function fetchStandings(
   const remainingWeekNumbers = Array.from({ length: Math.max(0, regularSeasonLength - week) }, (_, i) => week + 1 + i);
   const [teams, remainingWeeks] = await Promise.all([
     withRetry(() => client.getTeamsAtWeek({ seasonId: config.seasonYear, scoringPeriodId: week })),
-    mapInBatches(remainingWeekNumbers, EARLIER_WEEKS_FETCHED_AT_ONCE, async (remainingWeek) => ({
+    mapInBatches(remainingWeekNumbers, WEEKS_FETCHED_AT_ONCE, async (remainingWeek) => ({
       week: remainingWeek,
       ...(await withRetry(() => fetchWeekWith(client, config, remainingWeek, lineupSlots, false))),
     })),
@@ -318,8 +341,10 @@ async function fetchStandings(
 
 /**
  * One ESPN client and one lineup-settings lookup, shared by every week fetched for a league.
- * `week` includes team names; `earlierWeeks` skips them so each week is a single request, and
- * fetches a few weeks at a time so a late-season tally isn't one big burst of requests.
+ * `week` includes team names; `weeksWithoutNames` skips them so each week is a single request, and
+ * fetches a few weeks at a time so a late-season tally isn't one big burst of requests. Every
+ * player carries ESPN's projection when it sent one, and each team its projected score while the
+ * week is ESPN's current one.
  * The lineup settings let awards count slots a manager left empty; if they can't be loaded,
  * the awards fall back to the slots each manager actually started. `playoffSettings` reads the
  * same settings request, and throws if it failed. `standings` returns every team's record and
@@ -331,8 +356,8 @@ export function leagueFetcher(config: EspnConfig): LeagueFetcher {
   const lineupSlots = lineupSlotsFrom(leagueInfo);
   return {
     week: (week) => fetchWeekWith(client, config, week, lineupSlots, true),
-    earlierWeeks: (weeks) =>
-      mapInBatches(weeks, EARLIER_WEEKS_FETCHED_AT_ONCE, async (week) => ({
+    weeksWithoutNames: (weeks) =>
+      mapInBatches(weeks, WEEKS_FETCHED_AT_ONCE, async (week) => ({
         week,
         ...(await withRetry(() => fetchWeekWith(client, config, week, lineupSlots, false))),
       })),

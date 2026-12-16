@@ -65,6 +65,11 @@ export function playoffFormatFor(espnSettings: EspnPlayoffSettings, rules?: Play
   return { regularSeasonLength, playoffTeamCount, byeCount, rules };
 }
 
+/** How many playoff rounds the bracket takes: 6 teams with 2 byes fill an 8-team bracket, so 3 rounds. */
+export function playoffRounds(format: PlayoffFormat): number {
+  return Math.log2(format.playoffTeamCount + format.byeCount);
+}
+
 /** True for the last `PRIMER_WEEKS` recaps of a league's regular season, when it has playoffs. */
 export function isPrimerWeek(week: number, format: PlayoffFormat): boolean {
   return format.playoffTeamCount > 0 && week <= format.regularSeasonLength && week > format.regularSeasonLength - PRIMER_WEEKS;
@@ -81,6 +86,11 @@ function inFallbackSeedOrder(teams: StandingsTeam[], rules: PlayoffRules | undef
   const byPointsFor = (first: StandingsTeam, second: StandingsTeam) => second.pointsFor - first.pointsFor;
   if (rules?.seeding === 'points') return [...teams].sort(byPointsFor);
   return [...teams].sort((first, second) => halfWins(second) - halfWins(first) || byPointsFor(first, second));
+}
+
+/** Every team in seed order: ESPN's seeds when it sent a full set, otherwise the league's seeding rules. */
+export function teamsInSeedOrder(teams: StandingsTeam[], rules: PlayoffRules | undefined): StandingsTeam[] {
+  return hasUsableSeeds(teams) ? [...teams].sort((first, second) => first.seed! - second.seed!) : inFallbackSeedOrder(teams, rules);
 }
 
 function fallbackOrderIsCertain(teamsInSeedOrder: StandingsTeam[], rules: PlayoffRules | undefined, lines: number[]): boolean {
@@ -251,24 +261,22 @@ function pointsForEdge(team: StandingsTeam, seed: number, teamsInSeedOrder: Stan
 export function buildPlayoffPicture(standings: Standings, format: PlayoffFormat, week: number): PlayoffPicture {
   const weeksLeft = Math.max(0, format.regularSeasonLength - week);
   const espnSeedsAreUsable = hasUsableSeeds(standings.teams);
-  const teamsInSeedOrder = espnSeedsAreUsable
-    ? [...standings.teams].sort((first, second) => first.seed! - second.seed!)
-    : inFallbackSeedOrder(standings.teams, format.rules);
-  const spots = Math.min(format.playoffTeamCount, teamsInSeedOrder.length);
-  const seedOrderIsCertain = espnSeedsAreUsable || fallbackOrderIsCertain(teamsInSeedOrder, format.rules, [spots, format.byeCount]);
+  const seededTeams = teamsInSeedOrder(standings.teams, format.rules);
+  const spots = Math.min(format.playoffTeamCount, seededTeams.length);
+  const seedOrderIsCertain = espnSeedsAreUsable || fallbackOrderIsCertain(seededTeams, format.rules, [spots, format.byeCount]);
   const seeding = format.rules?.seeding ?? 'unknown';
   const tiebreaker = format.rules?.tiebreaker;
-  checkStandingsAreCurrent(teamsInSeedOrder, week);
+  checkStandingsAreCurrent(seededTeams, week);
 
-  const teams: PrimerTeam[] = teamsInSeedOrder.map((team, i) => ({ ...team, seed: i + 1 }));
+  const teams: PrimerTeam[] = seededTeams.map((team, i) => ({ ...team, seed: i + 1 }));
   if (seeding === 'record' && weeksLeft > 0) {
-    const games = remainingGames(standings, teamsInSeedOrder, weeksLeft);
+    const games = remainingGames(standings, seededTeams, weeksLeft);
     const spotCounts = format.byeCount > 0 ? [spots, format.byeCount] : [spots];
-    const [playoffStatuses, byeStatuses] = raceStatusesOverEveryOutcome(teamsInSeedOrder, games, spotCounts);
+    const [playoffStatuses, byeStatuses] = raceStatusesOverEveryOutcome(seededTeams, games, spotCounts);
     teams.forEach((team, i) => {
       team.playoffRace = playoffStatuses![i];
       team.byeRace = byeStatuses?.[i];
-      if (tiebreaker === 'pointsFor' && team.playoffRace?.kind === 'alive') team.pointsForEdge = pointsForEdge(team, team.seed, teamsInSeedOrder, spots);
+      if (tiebreaker === 'pointsFor' && team.playoffRace?.kind === 'alive') team.pointsForEdge = pointsForEdge(team, team.seed, seededTeams, spots);
     });
   }
 
@@ -277,7 +285,8 @@ export function buildPlayoffPicture(standings: Standings, format: PlayoffFormat,
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const oneDecimal = (points: number) => points.toFixed(1);
-const signedPoints = (points: number) => `${points >= 0 ? '+' : '−'}${oneDecimal(Math.abs(points))}`;
+/** Points with a sign in front, e.g. "+12.8" or "−2.5", using a true minus sign. */
+export const signedPoints = (points: number) => `${points >= 0 ? '+' : '−'}${oneDecimal(Math.abs(points))}`;
 
 /** A team's record as W-L, or W-L-T when it has ties. */
 export function recordText(team: StandingsTeam): string {

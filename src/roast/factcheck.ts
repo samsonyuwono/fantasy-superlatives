@@ -13,14 +13,28 @@ const NUMBER_PATTERN = /\d+(?:\.\d+)?/g;
  */
 export const MAX_FREE_NUMBER = 10;
 
-function matchesSheetValue(draftNumber: string, sheetValue: number): boolean {
-  const value = Number(draftNumber);
-  if (draftNumber.includes('.')) return Math.abs(sheetValue - value) < 0.05;
+function matchesSheetValue(textNumber: string, sheetValue: number): boolean {
+  const value = Number(textNumber);
+  if (textNumber.includes('.')) return Math.abs(sheetValue - value) < 0.05;
   return Math.round(sheetValue) === value || Math.trunc(sheetValue) === value;
 }
 
 function numbersIn(text: string): number[] {
   return (text.match(NUMBER_PATTERN) ?? []).map(Number);
+}
+
+/**
+ * Each number in `text` above `MAX_FREE_NUMBER` that matches nothing in `sheet`, listed once. A whole
+ * number may round or drop the decimal of a sheet number ("88" or "87" for 87.6).
+ */
+export function numbersNotInSheet(text: string, sheet: string): string[] {
+  const sheetNumbers = numbersIn(sheet);
+  const unknownNumbers = new Set<string>();
+  for (const textNumber of text.match(NUMBER_PATTERN) ?? []) {
+    if (Number(textNumber) <= MAX_FREE_NUMBER) continue;
+    if (!sheetNumbers.some((sheetValue) => matchesSheetValue(textNumber, sheetValue))) unknownNumbers.add(textNumber);
+  }
+  return [...unknownNumbers];
 }
 
 /**
@@ -33,13 +47,7 @@ function numbersIn(text: string): number[] {
 export function verifyDraft(draft: string, sheet: string): string[] {
   const issues: string[] = [];
 
-  const sheetNumbers = numbersIn(sheet);
-  const unknownNumbers = new Set<string>();
-  for (const draftNumber of draft.match(NUMBER_PATTERN) ?? []) {
-    if (Number(draftNumber) <= MAX_FREE_NUMBER) continue;
-    if (!sheetNumbers.some((sheetValue) => matchesSheetValue(draftNumber, sheetValue))) unknownNumbers.add(draftNumber);
-  }
-  for (const draftNumber of unknownNumbers) issues.push(`The number ${draftNumber} isn't in the fact sheet. Use a number from the sheet or cut it.`);
+  for (const draftNumber of numbersNotInSheet(draft, sheet)) issues.push(`The number ${draftNumber} isn't in the fact sheet. Use a number from the sheet or cut it.`);
 
   for (const { name, pattern } of AWARD_PATTERNS) {
     if (!pattern.test(draft)) issues.push(`The award "${name}" is missing. Name it as written, in title case.`);
